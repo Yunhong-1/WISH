@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="WISH imaging results for unresectable hepatocellular carcinoma. Compare real and virtual post-treatment CT and explore differences between virtual CT images under two treatment regimens.">
+  <meta name="color-scheme" content="light">
+  <title>WISH · Virtual post-treatment CT in unresectable hepatocellular carcinoma</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="data.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to results</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="wordmark" href="#top" aria-label="WISH home">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 3 25 9 14 15 3 9Z"/><path d="m3 14 11 6 11-6M3 19l11 6 11-6"/></svg>
+        <span>WISH</span>
+      </a>
+      <nav aria-label="Page sections">
+        <a href="#abstract">Abstract</a>
+        <a href="#synthesis">Virtual CT</a>
+        <a href="#comparison">Treatment comparison</a>
+      </nav>
+      <span class="header-note">Imaging results</span>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap" id="top" aria-labelledby="page-title">
+      <h1 id="page-title"><em>WISH:</em> a biologically corroborated world model for treatment decisions in unresectable hepatocellular carcinoma</h1>
+      <p class="hero-description">WISH generates virtual post-treatment CT in the arterial and portal venous phases from pretreatment imaging and clinical data.</p>
+      <div class="hero-links">
+        <a class="button button-primary" href="#synthesis">View CT videos</a>
+        <a class="button button-secondary" href="#comparison">View difference maps</a>
+      </div>
+    </section>
+
+    <section class="paper-section wrap" id="abstract" aria-labelledby="abstract-title">
+      <div class="abstract-layout">
+        <h2 id="abstract-title">Abstract</h2>
+        <div class="abstract-text">
+          <p>Five multicentre randomized phase 3 trials reported in the past two years compared transarterial chemoembolization (TACE) plus immune checkpoint inhibition and antiangiogenic therapy with TACE alone for unresectable hepatocellular carcinoma (HCC). Yet none has established an overall survival benefit. For clinicians, the unresolved question is which patients derive an overall survival benefit from first-line treatment intensification. We developed WISH, a world model that simulates virtual dual-phase post-treatment CT volumes for each strategy from a patient’s baseline data and uses them to estimate the conditional average treatment effect on survival and recommend a first-line regimen upfront.</p>
+          <p>To our knowledge, this is the largest multimodal cohort assembled for treatment selection in unresectable HCC, comprising 4,798 patients from 51 centres in China. The dataset included 9,806 paired pretreatment and post-treatment multiphasic CT examinations, 15,233 clinical documents and 134,344 baseline clinical data points, alongside survival outcomes and treatment-related adverse events. WISH was validated in an independent external cohort, a prospective cohort, a biology cohort and the public HCC-TACE-Seg dataset.</p>
+          <p>Across six cohorts, WISH outperformed comparators in tumour overlap and local image fidelity. In blinded assessment, 40.8–51.0% of WISH scans were judged real, the highest rate across models for all five radiologists. In the external and prospective validation cohorts, adding virtual post-treatment CT increased the C-index for overall survival from 0.718 to 0.756 and from 0.711 to 0.751, and patients whose treatment matched the WISH recommendation had 54% and 52% lower hazards of death, respectively, than those whose treatment differed. In the biology cohort, tumour vascularity varied by treatment recommendation. Paired pretreatment biopsies guided by virtual CT linked differences in simulated response between regimens to metabolic variation across regions of the same tumour.</p>
+          <p>WISH may inform first-line treatment decisions for selected patients with unresectable HCC. Large multinational prospective studies and randomized controlled trials are needed before clinical adoption. ClinicalTrials.gov identifier: NCT07065786.</p>
+        </div>
+      </div>
+      <figure class="paper-figure" id="figure-1" aria-labelledby="figure-1-caption">
+        <figcaption id="figure-1-caption">
+          <span>Study design and overview of WISH.</span>
+        </figcaption>
+        <a class="figure-preview" href="assets/Figure1_1121.pdf" aria-label="View the study overview at full resolution (PDF)">
+          <img src="assets/figure-1.webp" width="2200" height="2592" loading="lazy" decoding="async" alt="Four panels show WISH model development, study cohorts, virtual CT evaluation and clinical application.">
+        </a>
+      </figure>
+    </section>
+
+    <section class="results-section wrap" id="synthesis" aria-labelledby="synthesis-title">
+      <div class="section-heading">
+        <div><h2 id="synthesis-title">Real and virtual post-treatment CT</h2></div>
+        <div class="section-description"><p>Each video shows the pretreatment CT, the real post-treatment CT and the virtual post-treatment CT generated by WISH for the treatment received.</p></div>
+      </div>
+      <div class="results-grid" id="video-results"></div>
+    </section>
+
+    <section class="comparison-section" id="comparison" aria-labelledby="comparison-title">
+      <div class="wrap">
+        <div class="section-heading">
+          <div><h2 id="comparison-title">Virtual CT under alternative treatment regimens</h2></div>
+          <div class="section-description"><p>The difference map compares virtual CT under two regimens: transarterial chemoembolization (TACE) alone and TACE plus immune checkpoint inhibitors and antiangiogenic agents.</p></div>
+        </div>
+        <div class="results-grid" id="image-results"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer wrap">
+    <a class="footer-title" href="#top">WISH</a>
+    <p>World model for Imaging and Survival prediction in Hepatocellular carcinoma</p>
+    <a href="#top">Back to top</a>
+  </footer>
+  <noscript><p class="noscript wrap">JavaScript is required to display the result collection. All media are included with this page.</p></noscript>
+</body>
+</html>
