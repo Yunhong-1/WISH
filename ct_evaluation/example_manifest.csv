@@ -1,0 +1,3 @@
+cohort,patient_id,phase,case_id,method,seed,pre,post,prediction,pre_mask,post_mask,pred_mask
+example,case001,A,case001/A,baseline,0,input/pre_A.nii.gz,input/post_A.nii.gz,predictions/post_A.nii.gz,input/mask_A.nii.gz,input/post_mask_A.nii.gz,
+example,case001,V,case001/V,baseline,0,input/pre_V.nii.gz,input/post_V.nii.gz,predictions/post_V.nii.gz,input/mask_V.nii.gz,input/post_mask_V.nii.gz,

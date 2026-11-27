@@ -1,0 +1,34 @@
+# Install CUDA-matched torch and torchvision before the full pipeline.
+torch>=2.4.0
+torchvision>=0.19.0
+numpy>=1.23.5,<2
+nibabel>=5.2,<6
+
+# CT generation
+diffusers>=0.31.0
+transformers>=4.49.0
+tokenizers>=0.20.3
+accelerate>=1.1.1
+einops
+easydict
+flash_attn
+ftfy
+regex
+sentencepiece
+protobuf
+tqdm
+
+# Preprocessing, previews and image evaluation
+SimpleITK
+requests
+matplotlib
+scipy
+Pillow
+lpips
+torch-fidelity
+
+# CUDA extension build
+setuptools
+wheel
+packaging
+ninja
