@@ -33,7 +33,7 @@
   const remote=window.wishReview;
   let previewCase, sliceTimer, slicePointer, pendingSlice, frameShown, loadingSlice=false;
   const sliceCache=new Map();
-  let slicePreload;
+  let slicePreload, sliceReviewReady=false, scrollToSliceReview=false;
   const urlAtEntry = new URL(location.href);
   let source = urlAtEntry.searchParams.get("source")==="upload" ? "upload" : "prepared";
   let catalog = [], catalogLoading=Boolean(remote), connecting=true, caseLoadingTimer;
@@ -215,15 +215,21 @@
   function rememberSlice(id,z,frames) {
     sliceCache.set(id+"/"+z,frames);
   }
-  function updateSliceLoading() {
-    const loading=slicePreload?.scheduled.size && sliceCache.size<sliceCount;
-    notice("slice-loading",loading ? "Loading slices… "+sliceCache.size+" of "+sliceCount : "");
-  }
   function resetSlicePreload() {
     slicePreload?.controller.abort();
+    clearTimeout(slicePreload?.revealTimer);
     slicePreload=null;
     sliceCache.clear();
-    updateSliceLoading();
+    sliceReviewReady=false;
+    scrollToSliceReview=false;
+  }
+  function revealSliceReview(id) {
+    if (job?.id!==id || !reviewable.includes(job.stage) || sliceReviewReady) return;
+    clearTimeout(slicePreload?.revealTimer);
+    sliceReviewReady=true;
+    render(job);
+    if (scrollToSliceReview) el("review").scrollIntoView({block:"start"});
+    scrollToSliceReview=false;
   }
   async function downloadSlicePack(pack,signal) {
     const until=Date.now()+180000;
@@ -252,7 +258,7 @@
             showSlice(id,z,frames[z-pack.first]);
           }
         }
-        updateSliceLoading();
+        if (sliceCache.size===sliceCount || !preload.scheduled.size) revealSliceReview(id);
       }
     } finally {
       preload.active--;
@@ -261,6 +267,7 @@
   function prefetchSlices(id,packs) {
     if (!slicePreload) {
       slicePreload={id,controller:new AbortController(),active:0,pending:[],scheduled:new Set()};
+      slicePreload.revealTimer=setTimeout(()=>revealSliceReview(id),180000);
     }
     const preload=slicePreload;
     for (const pack of packs) {
@@ -272,7 +279,7 @@
       preload.pending.push(pack);
     }
     while (preload.active<2 && preload.pending.length) loadSlicePacks(preload);
-    updateSliceLoading();
+    if (!preload.scheduled.size) revealSliceReview(id);
   }
   async function loadSlices() {
     if (loadingSlice) return;
@@ -286,17 +293,20 @@
         try {
           const key=id+"/"+z;
           let frames=sliceCache.get(key);
+          let packs;
           if (!frames) {
             const reply=await remote.command({op:"frame",job:id,slice:z,prefetch:"all"});
+            if (job?.id!==id || !reviewable.includes(job.stage)) continue;
             frames=reply.frames || reply;
-            if (job?.id===id && reviewable.includes(job.stage)) {
-              rememberSlice(id,z,frames);
-              if (reply.packs) prefetchSlices(id,reply.packs);
-            }
+            packs=reply.packs || [];
+            rememberSlice(id,z,frames);
           }
           if (matchesSlice(request)) showSlice(id,z,frames);
+          if (packs?.length) prefetchSlices(id,packs);
+          else if (packs) revealSliceReview(id);
         } catch(e) {
           if (matchesSlice(request)) {
+            revealSliceReview(id);
             el("phase-panels").setAttribute("aria-busy","false");
             notice("job-feedback",e.message,true);
           }
@@ -388,6 +398,16 @@
     clearTimeout(timer);
     const previous=job; job=next;
     const stage=job?.stage, hasImages=reviewable.includes(stage);
+    const openingImages=hasImages && (previous?.id!==job.id || !reviewable.includes(previous?.stage));
+    if (previous?.id!==job?.id || !hasImages) {
+      clearTimeout(sliceTimer);
+      pendingSlice=null;
+      frameShown=null;
+      resetSlicePreload();
+      el("phase-panels").setAttribute("aria-busy","false");
+    }
+    const loadingReview=hasImages && remote && !sliceReviewReady;
+    const showReview=hasImages && !loadingReview;
     const editable=!job || ["input","waiting_model","interrupted"].includes(stage);
     if (job) source=job.source==="prepared" ? "prepared" : "upload";
     if (job?.prepared_case) el("prepared-case").value=job.prepared_case;
@@ -408,19 +428,12 @@
       }
     }
     runAddress();
-    el("new-case").hidden=!job || uploading || busy.includes(stage);
+    el("new-case").hidden=!job || uploading || busy.includes(stage) || loadingReview;
     el("retry").hidden=!["waiting_model","interrupted"].includes(stage);
     el("retry").disabled=uploading;
-    el("viewer").hidden=!hasImages;
-    for (const name of ["review","clinical","workflow-steps"]) el(name).hidden=!hasImages;
-    el("clinical-form").hidden=!hasImages;
-    if (previous?.id!==job?.id || !hasImages) {
-      clearTimeout(sliceTimer);
-      pendingSlice=null;
-      frameShown=null;
-      if (sliceCache.size || slicePreload) resetSlicePreload();
-      el("phase-panels").setAttribute("aria-busy","false");
-    }
+    el("viewer").hidden=!showReview;
+    for (const name of ["review","clinical","workflow-steps"]) el(name).hidden=!showReview;
+    el("clinical-form").hidden=!showReview;
     if (!hasImages) {
       for (const img of el("phase-panels").querySelectorAll("img[src]")) img.removeAttribute("src");
       for (const link of el("phase-panels").querySelectorAll("a[href]")) link.removeAttribute("href");
@@ -440,23 +453,26 @@
       generating:"Generating virtual CT. This usually takes several minutes.", postprocessing:"Enhancing CT detail…",
       images_ready:"Virtual CT ready.", scoring:"Estimating survival…", complete:"Prognosis complete."
     };
-    notice("job-feedback",stage==="awaiting_prognosis" ? "" : job?.message || messages[stage] || "",stage==="interrupted");
+    const displayedStage=loadingReview ? "generating" : stage;
+    notice("job-feedback",displayedStage==="awaiting_prognosis" ? "" :
+      (!loadingReview && job?.message) || messages[displayedStage] || "",stage==="interrupted");
     const scoreMessage=stage==="scoring" ? job.message || messages.scoring :
       (stage==="awaiting_prognosis" || (stage==="images_ready" && job.clinical) ? job.message : "");
     notice("score-feedback",scoreMessage,Boolean(scoreMessage && stage==="images_ready"));
     el("clinical-status").hidden=Boolean(config?.prognosis);
     resultView(job?.result);
     if (stage==="complete" && previous?.stage==="scoring") el("result").scrollIntoView({block:"nearest"});
-    const active=hasImages ? (["awaiting_prognosis","complete","scoring"].includes(stage)?"#clinical":"#review") : "#imaging";
+    const active=showReview ? (["awaiting_prognosis","complete","scoring"].includes(stage)?"#clinical":"#review") : "#imaging";
     for (const link of document.querySelectorAll(".steps a")) {
       if (link.hash===active) link.setAttribute("aria-current","step"); else link.removeAttribute("aria-current");
     }
-    if (hasImages && (previous?.id!==job.id || !reviewable.includes(previous?.stage))) {
+    if (openingImages) {
       updatePhaseVisibility();
       const item=job.source==="prepared" ? preset() : null;
       if (item) el("slice").value=item.preview_slice;
+      scrollToSliceReview=previous?.id===job.id;
       refreshSlices();
-      if (previous?.id===job.id) el("review").scrollIntoView({block:"start"});
+      if (!loadingReview && scrollToSliceReview) el("review").scrollIntoView({block:"start"});
     }
     if (busy.includes(stage)) schedule(job.id);
   }
