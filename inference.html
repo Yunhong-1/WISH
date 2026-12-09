@@ -5,8 +5,9 @@
   <meta name="color-scheme" content="light">
   <title>Online inference · WISH</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/prepared-cases.json" as="fetch" crossorigin>
   <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="inference.css?v=20261210c">
-  <script src="survival-curve.js" defer></script><script src="public-session.js" defer></script><script src="reviewer-transfer.js?v=20261210e" defer></script><script src="inference.js?v=20261210e" defer></script>
+  <script src="survival-curve.js" defer></script><script src="public-session.js" defer></script><script src="reviewer-transfer.js?v=20261210e" defer></script><script src="inference.js?v=20261210f" defer></script>
 </head>
 <body class="workspace">
   <a class="skip-link" href="#workflow">Skip to inference</a>
@@ -63,7 +64,7 @@
           <label for="baseline-note" class="field-title">Treatment description <span>(required)</span></label>
           <textarea id="baseline-note" maxlength="2000" rows="7" required placeholder="Enter the planned procedure, chemotherapy drugs and embolic materials in English."></textarea>
         </div>
-        <div class="action-row"><button class="button button-primary" id="upload-submit" disabled>Generate virtual CT</button></div>
+        <div class="action-row"><button class="button button-primary" id="upload-submit" disabled>Generate virtual CT</button><span id="case-loading" class="micro" role="status" hidden></span></div>
         </div></div>
       </form>
       <div id="job-feedback" class="notice" role="status" aria-live="polite" hidden></div>

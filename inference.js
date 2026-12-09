@@ -36,7 +36,7 @@
   let prefetchController=new AbortController();
   const urlAtEntry = new URL(location.href);
   let source = urlAtEntry.searchParams.get("source")==="upload" ? "upload" : "prepared";
-  let catalog = [];
+  let catalog = [], catalogLoading=Boolean(remote), connecting=true, caseLoadingTimer;
   function preset() {
     const id=el("prepared-case").value;
     return config?.prepared_cases?.find(item=>item.id===id) || catalog.find(item=>item.id===id);
@@ -73,7 +73,7 @@
       for(const p of Object.keys(phases)) {
         if(el("baseline-"+p).getAttribute("src")!==cached[p]) el("baseline-"+p).src=cached[p];
       }
-    } else if(remote && item?.id!==previewCase) {
+    } else if(remote && !catalogLoading && item?.id!==previewCase) {
       previewCase=item?.id;
       for(const p of Object.keys(phases)) el("baseline-"+p).removeAttribute("src");
       if(item) remote.command({op:"preview",case:item.id}).then(images=>{
@@ -92,6 +92,20 @@
     el("upload-submit").textContent=prepared ? "Generate virtual CT" : "Upload and generate";
     el("upload-submit").disabled=!config || !editable || uploading || (prepared && !item) || !el("baseline-note").value.trim();
     el("upload-submit").hidden=!editable && !!job;
+    updateCaseLoading();
+  }
+  function updateCaseLoading() {
+    clearTimeout(caseLoadingTimer);
+    const selected=source==="prepared" && el("prepared-case").value && (!job || job.stage==="input");
+    const images=Object.keys(phases).map(p=>el("baseline-"+p));
+    const loading=selected && ((connecting || catalogLoading) && !preset() ||
+      images.some(img=>img.hasAttribute("src") && !img.complete));
+    const message=loading ? "Loading case…" : selected && connecting ? "Connecting to inference…" : "";
+    if (!message || !el("case-loading").hidden) {
+      notice("case-loading",message);
+    } else {
+      caseLoadingTimer=setTimeout(()=>notice("case-loading",message),700);
+    }
   }
   function notice(id, text, error=false) {
     const node=el(id); node.textContent=text; node.hidden=!text; node.classList.toggle("error",error);
@@ -515,16 +529,22 @@
   async function init() {
     fillCases(Array.from({length:15},(_,i)=>"case"+String(i+1).padStart(2,"0")));
     sourceView(true);
+    for (const p of Object.keys(phases)) {
+      el("baseline-"+p).addEventListener("load",updateCaseLoading);
+      el("baseline-"+p).addEventListener("error",updateCaseLoading);
+    }
     if(remote) {
-      fetch("assets/prepared-catalog.json").then(r=>r.json()).then(items=>{
+      fetch("assets/prepared-cases.json",{credentials:"same-origin"}).then(r=>r.json()).then(items=>{
         catalog=items;
-        if(!config && !job && source==="prepared" && preset() && !el("baseline-note").value)
+        if(!job && source==="prepared" && preset() && !el("baseline-note").value)
           el("baseline-note").value=preset().treatment_description;
+      }).catch(()=>{}).finally(()=>{
+        catalogLoading=false;
         sourceView(!job || ["input","waiting_model","interrupted"].includes(job.stage));
-      }).catch(()=>{});
+      });
     }
     try {
-      config=await api("config"); clinicalFields(config.clinical); phasePanels();
+      config=await api("config"); connecting=false; clinicalFields(config.clinical); phasePanels();
       fillCases((config.prepared_cases || []).map(item=>item.id));
       if(source==="prepared" && preset() && !el("baseline-note").value) el("baseline-note").value=preset().treatment_description || "";
       if (!config.prepared_cases?.length) source="upload";
@@ -537,7 +557,7 @@
       }
       render(null);
     } catch(e){
-      config=null;sourceView(true);
+      config=null;connecting=false;sourceView(true);
       notice("connection",remote ? e.message : "Online inference is currently unavailable.",true);
     }
   }
