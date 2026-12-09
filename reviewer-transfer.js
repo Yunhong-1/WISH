@@ -1,9 +1,14 @@
 (() => {
   const fragment = new URLSearchParams(location.hash.slice(1));
   const store = "wish-transfer-v1";
-  if (fragment.has("mail") && fragment.has("key")) sessionStorage.setItem(store, fragment.toString());
-  const invite = new URLSearchParams(sessionStorage.getItem(store) || "");
-  if (!invite.has("mail")) return;
+  if(Number(sessionStorage.getItem("wish-session-expires") || Infinity)<=Date.now()/1000) {
+    sessionStorage.removeItem(store);sessionStorage.removeItem("wish-session-expires");
+  }
+  if (fragment.has("mail") && fragment.has("key")) {
+    sessionStorage.setItem(store, fragment.toString());sessionStorage.removeItem("wish-session-expires");
+  }
+  let invite = new URLSearchParams(sessionStorage.getItem(store) || "");
+  if (!invite.has("mail") && location.hostname!=="yunhong-1.github.io") return;
   const allowed = url => {
     const u = new URL(url);
     if (u.origin !== "https://s3.hf.co" || !u.pathname.startsWith("/YunHong123/wish-transfer-test/reviews/")) throw Error("Invalid review invitation.");
@@ -11,7 +16,16 @@
   };
   const utf = new TextEncoder(), decode = new TextDecoder();
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-  const key = crypto.subtle.importKey("raw", Uint8Array.from(atob(invite.get("key").replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0)), "AES-GCM", false, ["encrypt","decrypt"]);
+  let key;
+  async function connect() {
+    if(key) return;
+    if(!invite.has("mail")) {
+      const grant=await window.registerWishSession();
+      invite=new URLSearchParams(grant);
+      sessionStorage.setItem(store,grant);
+    }
+    key=crypto.subtle.importKey("raw", Uint8Array.from(atob(invite.get("key").replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0)), "AES-GCM", false, ["encrypt","decrypt"]);
+  }
   async function seal(name, bytes) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ciphertext = await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:utf.encode(name)},await key,bytes);
@@ -48,10 +62,17 @@
     if(file) {
       const bytes=await file.arrayBuffer();
       message.sha256=await hash(bytes);
-      await fetchObject(urls.input,{method:"PUT",body:await seal("input",bytes)});
+      const target=urls.input || await perform({op:"upload_link",job:message.job,slot:message.slot,size:bytes.byteLength});
+      await fetchObject(target,{method:"PUT",body:await seal("input",bytes)});
     }
     message.rid=crypto.randomUUID();
-    await fetchObject(urls.request,{method:"PUT",body:await seal("request",utf.encode(JSON.stringify(message)))});
+    let payload=utf.encode(JSON.stringify(message));
+    if(urls.requestBytes) {
+      if(payload.length>urls.requestBytes) throw Error("Request exceeds the size limit.");
+      const padded=new Uint8Array(urls.requestBytes).fill(32);
+      padded.set(payload);payload=padded;
+    }
+    await fetchObject(urls.request,{method:"PUT",body:await seal("request",payload)});
     const deadline=Date.now()+300000;
     while(Date.now()<deadline) {
       await pause(1200);
@@ -70,7 +91,7 @@
     throw Error("The workstation did not respond. Check the connection and retry.");
   }
   function command(message,file) {
-    const run=tail.then(()=>navigator.locks
+    const run=tail.then(connect).then(()=>navigator.locks
       ? navigator.locks.request("wish-review-"+invite.get("key").slice(0,16),()=>perform(message,file))
       : perform(message,file));
     tail=run.catch(()=>{});

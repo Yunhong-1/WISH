@@ -33,8 +33,10 @@
   let previewCase, frameSerial=0;
   const urlAtEntry = new URL(location.href);
   let source = urlAtEntry.searchParams.get("source")==="upload" ? "upload" : "prepared";
+  let catalog = [];
   function preset() {
-    return config?.prepared_cases?.find(item=>item.id===el("prepared-case").value);
+    const id=el("prepared-case").value;
+    return config?.prepared_cases?.find(item=>item.id===id) || catalog.find(item=>item.id===id);
   }
   function fillCases(ids) {
     const select=el("prepared-case"), saved=select.value;
@@ -62,7 +64,13 @@
     }
     el("prepared-case").disabled=!prepared || uploading;
     el("baseline-preview").hidden=!item;
-    if(remote && item?.id!==previewCase) {
+    const cached=remote && item && catalog.find(entry=>entry.id===item.id)?.preview;
+    if(cached) {
+      previewCase=item.id;
+      for(const p of Object.keys(phases)) {
+        if(el("baseline-"+p).getAttribute("src")!==cached[p]) el("baseline-"+p).src=cached[p];
+      }
+    } else if(remote && item?.id!==previewCase) {
       previewCase=item?.id;
       for(const p of Object.keys(phases)) el("baseline-"+p).removeAttribute("src");
       if(item) remote.command({op:"preview",case:item.id}).then(images=>{
@@ -404,9 +412,13 @@
   async function init() {
     fillCases(Array.from({length:15},(_,i)=>"case"+String(i+1).padStart(2,"0")));
     sourceView(true);
-    if(!remote && location.hostname==="yunhong-1.github.io") {
-      notice("connection","Open the private review link to start inference.");
-      return;
+    if(remote) {
+      fetch("assets/prepared-catalog.json").then(r=>r.json()).then(items=>{
+        catalog=items;
+        if(!config && !job && source==="prepared" && preset() && !el("baseline-note").value)
+          el("baseline-note").value=preset().treatment_description;
+        sourceView(!job || ["input","waiting_model","interrupted"].includes(job.stage));
+      }).catch(()=>{});
     }
     try {
       config=await api("config"); clinicalFields(config.clinical); phasePanels();
