@@ -34,6 +34,14 @@
 .regimen-field select{max-width:320px}
 .workspace .input-source{display:flex;flex-wrap:wrap;gap:9px 20px;width:fit-content;margin-bottom:18px;padding:6px 14px 9px;background:var(--soft)}
 .input-source label{font-size:14px;cursor:pointer}.input-source input{accent-color:var(--teal);vertical-align:middle}
+.workspace .input-source{gap:4px;padding:5px;background:var(--soft)}
+.input-source label{position:relative;display:inline-flex}
+.input-source input{position:absolute;width:1px;height:1px;opacity:0}
+.input-source span{padding:9px 14px;border-radius:3px;font-weight:600}
+.input-source input:checked+span,#case-choices button[aria-pressed="true"]{background:var(--ink,#163641);color:white}
+.input-source input:focus-visible+span,#case-choices button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+#case-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(65px,1fr));gap:6px;max-width:445px}
+#case-choices button{font:inherit;font-size:14px;font-weight:600;color:inherit;background:white;border:1px solid var(--line);border-radius:4px;padding:8px 4px;cursor:pointer}
 .field-title{display:block;margin:0 0 6px;font-size:14px;font-weight:650}
 #prepared-panel{margin-bottom:16px}#prepared-case{max-width:340px}
 #baseline-preview{padding:14px 0 0}.baseline-pair{display:grid;grid-template-columns:repeat(2,minmax(0,175px));gap:12px}

@@ -36,6 +36,21 @@
   function preset() {
     return config?.prepared_cases?.find(item=>item.id===el("prepared-case").value);
   }
+  function fillCases(ids) {
+    const select=el("prepared-case"), saved=select.value, group=el("case-choices");
+    select.replaceChildren(new Option("",""));group.replaceChildren();
+    for(const id of ids) {
+      select.add(new Option(id,id));
+      const button=document.createElement("button");
+      button.type="button";button.value=id;button.textContent=id;
+      button.onclick=()=>{
+        if(select.value===id) return;
+        select.value=id;select.dispatchEvent(new Event("change"));
+      };
+      group.append(button);
+    }
+    if(ids.includes(saved)) select.value=saved;
+  }
   function runAddress() {
     const url = new URL(location.href);
     url.searchParams.set("source",source);
@@ -50,10 +65,12 @@
     el("upload-panel").hidden=prepared;
     for (const radio of document.querySelectorAll("input[name=source]")) {
       radio.checked=radio.value===source;
-      radio.disabled=!config || !!job || uploading || (radio.value==="prepared" && !config.prepared_cases?.length);
+      radio.disabled=uploading;
     }
-    el("prepared-case").disabled=!prepared || !config || !!job || uploading;
-    el("prepared-case").required=prepared;
+    for(const button of el("case-choices").children) {
+      button.disabled=uploading;
+      button.setAttribute("aria-pressed",String(button.value===el("prepared-case").value));
+    }
     el("baseline-preview").hidden=!item;
     if(remote && item?.id!==previewCase) {
       previewCase=item?.id;
@@ -329,6 +346,14 @@
     el("upload-form").reset(); el("clinical-form").reset(); notice("score-feedback","");
     el("slice").value=73; el("phase").value="both"; render(null);
   }
+  function leaveJob() {
+    if(!job) return;
+    const url=new URL(location.href);
+    url.searchParams.delete("run");url.hash="";
+    history.pushState(null,"",url);
+    clearCase();
+  }
+  window.addEventListener("popstate",()=>location.reload());
   async function upload(settings) {
     const files=source==="upload" ? slots.map(slot=>[slot,el(slot).files[0]]).filter(([,f])=>f) : [];
     if (files.some(([,f])=>f.size===0 || f.size>96*1024*1024)) throw Error("Each NIfTI must be nonempty and at most 96 MiB.");
@@ -359,11 +384,15 @@
     el("imaging").scrollIntoView({block:"start"});el("baseline-note").focus();
   });
   for (const radio of document.querySelectorAll("input[name=source]")) radio.onchange=()=>{
+    leaveJob();
     source=radio.value;el("reference-arm").value="";
     el("baseline-note").value=source==="prepared" ? preset()?.treatment_description || "" : "";
     render(null);
   };
   el("prepared-case").addEventListener("change",()=>{
+    const selected=el("prepared-case").value;
+    leaveJob();
+    el("prepared-case").value=selected;
     el("baseline-note").value=preset()?.treatment_description || "";
     render(job);
   });
@@ -383,15 +412,16 @@
     } catch(e){notice("score-feedback",e.message,true);el("score-submit").disabled=false;}
   });
   async function init() {
+    fillCases(Array.from({length:15},(_,i)=>"case"+String(i+1).padStart(2,"0")));
+    sourceView(true);
     if(!remote && location.hostname==="yunhong-1.github.io") {
       notice("connection","Open the private review link to start inference.");
       return;
     }
     try {
       config=await api("config"); clinicalFields(config.clinical); phasePanels();
-      for (const item of config.prepared_cases || []) {
-        el("prepared-case").add(new Option(item.id,item.id));
-      }
+      fillCases((config.prepared_cases || []).map(item=>item.id));
+      if(source==="prepared" && preset() && !el("baseline-note").value) el("baseline-note").value=preset().treatment_description || "";
       if (!config.prepared_cases?.length) source="upload";
       const gaps=[];
       if(!config.generator) gaps.push("The GPU worker is currently unavailable. You can prepare the inputs here.");
@@ -402,7 +432,7 @@
       }
       render(null);
     } catch(e){
-      for (const field of el("upload-form").elements) field.disabled=true;
+      config=null;sourceView(true);
       notice("connection",remote ? e.message : "Online inference is currently unavailable.",true);
     }
   }

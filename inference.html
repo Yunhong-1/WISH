@@ -25,13 +25,14 @@
         <button id="new-case" class="text-button" type="button" hidden>Start a new simulation</button></div>
       <form id="upload-form">
         <fieldset class="input-source"><legend>Imaging source</legend>
-          <label><input type="radio" name="source" value="prepared" checked> Prepared case</label>
-          <label><input type="radio" name="source" value="upload"> Upload my own CT</label>
+          <label><input type="radio" name="source" value="prepared" checked><span>Prepared case</span></label>
+          <label><input type="radio" name="source" value="upload"><span>Upload my own CT</span></label>
         </fieldset>
         <div class="simulation-grid">
         <div id="prepared-panel">
-          <label for="prepared-case" class="field-title">Pretreatment CT pair</label>
-          <select id="prepared-case" required disabled><option value="">Select a prepared case…</option></select>
+          <div id="case-label" class="field-title">Pretreatment CT pair</div>
+          <div id="case-choices" role="group" aria-labelledby="case-label"></div>
+          <select id="prepared-case" hidden aria-label="Selected case"><option value=""></option></select>
           <div id="baseline-preview" hidden>
             <div class="baseline-pair">
               <figure><img id="baseline-A" width="256" height="256" alt="Arterial pretreatment CT"><figcaption>Arterial phase</figcaption></figure>
