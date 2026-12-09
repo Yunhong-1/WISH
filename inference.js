@@ -30,8 +30,10 @@
   };
   let config, job, timer, uploading = false;
   const remote=window.wishReview;
-  let previewCase, sliceTimer, slicePointer, pendingSlice, loadingSlice=false;
+  let previewCase, sliceTimer, slicePointer, pendingSlice, frameShown, loadingSlice=false;
   const sliceCache=new Map();
+  const slicePacks=new Map();
+  let prefetchController=new AbortController();
   const urlAtEntry = new URL(location.href);
   let source = urlAtEntry.searchParams.get("source")==="upload" ? "upload" : "prepared";
   let catalog = [];
@@ -189,11 +191,47 @@
         }
       }
     }
+    frameShown=id+"/"+z;
     el("slice-number").textContent=(z+1)+" of 144";
     el("phase-panels").setAttribute("aria-busy","false");
   }
   function matchesSlice({id,z}) {
     return job?.id===id && reviewable.includes(job.stage) && Number(el("slice").value)===z+1;
+  }
+  function rememberSlice(id,z,frames) {
+    const key=id+"/"+z;
+    sliceCache.delete(key);
+    sliceCache.set(key,frames);
+    if (sliceCache.size>48) sliceCache.delete(sliceCache.keys().next().value);
+  }
+  function prefetchSlices(id,packs) {
+    const {signal}=prefetchController;
+    for (const pack of packs) {
+      if (slicePacks.has(pack.name)) continue;
+      let firstMissing=pack.first;
+      while (firstMissing<=pack.last && sliceCache.has(id+"/"+firstMissing)) firstMissing++;
+      if (firstMissing>pack.last) continue;
+      const load=async()=>{
+        for (let attempt=0; attempt<12 && !signal.aborted; attempt++) {
+          const frames=await remote.readSlicePack(pack,signal);
+          if (signal.aborted || job?.id!==id) return;
+          if (frames) {
+            frames.forEach((slice,index)=>rememberSlice(id,pack.first+index,slice));
+            const z=Number(el("slice").value)-1;
+            if (z>=pack.first && z<=pack.last && matchesSlice({id,z}) && frameShown!==id+"/"+z) {
+              pendingSlice=null;
+              showSlice(id,z,frames[z-pack.first]);
+            }
+            return;
+          }
+          await new Promise(resolve=>setTimeout(resolve,2500));
+        }
+      };
+      const task=load().catch(()=>{}).finally(()=>{
+        if (slicePacks.get(pack.name)===task) slicePacks.delete(pack.name);
+      });
+      slicePacks.set(pack.name,task);
+    }
   }
   async function loadSlices() {
     if (loadingSlice) return;
@@ -208,10 +246,11 @@
           const key=id+"/"+z;
           let frames=sliceCache.get(key);
           if (!frames) {
-            frames=await remote.command({op:"frame",job:id,slice:z});
+            const reply=await remote.command({op:"frame",job:id,slice:z,prefetch:true});
+            frames=reply.frames || reply;
             if (job?.id===id && reviewable.includes(job.stage)) {
-              if (sliceCache.size>=12) sliceCache.delete(sliceCache.keys().next().value);
-              sliceCache.set(key,frames);
+              rememberSlice(id,z,frames);
+              if (reply.packs) prefetchSlices(id,reply.packs);
             }
           }
           if (matchesSlice(request)) showSlice(id,z,frames);
@@ -337,7 +376,13 @@
     if (!hasImages) {
       clearTimeout(sliceTimer);
       pendingSlice=null;
-      sliceCache.clear();
+      frameShown=null;
+      if (sliceCache.size || slicePacks.size) {
+        prefetchController.abort();
+        prefetchController=new AbortController();
+        sliceCache.clear();
+        slicePacks.clear();
+      }
       el("phase-panels").setAttribute("aria-busy","false");
       for (const img of el("phase-panels").querySelectorAll("img[src]")) img.removeAttribute("src");
       for (const link of el("phase-panels").querySelectorAll("a[href]")) link.removeAttribute("href");
@@ -438,6 +483,10 @@
   el("phase").addEventListener("change",updatePhaseVisibility);
   function queueSlice() {
     clearTimeout(sliceTimer);
+    if (remote && job && sliceCache.has(job.id+"/"+(Number(el("slice").value)-1))) {
+      refreshSlices();
+      return;
+    }
     if (slicePointer===undefined) sliceTimer=setTimeout(refreshSlices,remote ? 230 : 0);
   }
   el("slice").addEventListener("input",queueSlice);

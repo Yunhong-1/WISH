@@ -106,5 +106,15 @@
     if(op==="files") return command({op:"upload",job,slot},options.body);
     return command({op,job,values:JSON.parse(options.body)});
   }
-  window.wishReview={command,api};
+  async function readSlicePack({name,url},signal) {
+    const response=await fetch(allowed(url),{
+      cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])
+    });
+    if(response.status===404) return null;
+    if(!response.ok) throw Error("Slice prefetch is unavailable.");
+    const payload=await open(name,response);
+    const stream=new Blob([payload]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).json();
+  }
+  window.wishReview={command,api,readSlicePack};
 })();
