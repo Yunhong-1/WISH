@@ -5,8 +5,8 @@
   <meta name="color-scheme" content="light">
   <title>Online inference · WISH</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="inference.css">
-  <script src="survival-curve.js" defer></script><script src="reviewer-transfer.js" defer></script><script src="inference.js" defer></script>
+  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="inference.css?v=20261210">
+  <script src="survival-curve.js" defer></script><script src="reviewer-transfer.js" defer></script><script src="inference.js?v=20261210" defer></script>
 </head>
 <body class="workspace">
   <a class="skip-link" href="#workflow">Skip to inference</a>
@@ -25,14 +25,13 @@
         <button id="new-case" class="text-button" type="button" hidden>Start a new simulation</button></div>
       <form id="upload-form">
         <fieldset class="input-source"><legend>Imaging source</legend>
-          <label><input type="radio" name="source" value="prepared" checked><span>Prepared case</span></label>
-          <label><input type="radio" name="source" value="upload"><span>Upload my own CT</span></label>
+          <label><input type="radio" name="source" value="prepared" checked> Prepared case</label>
+          <label><input type="radio" name="source" value="upload"> Upload my own CT</label>
         </fieldset>
         <div class="simulation-grid">
         <div id="prepared-panel">
-          <div id="case-label" class="field-title">Pretreatment CT pair</div>
-          <div id="case-choices" role="group" aria-labelledby="case-label"></div>
-          <select id="prepared-case" hidden aria-label="Selected case"><option value=""></option></select>
+          <label for="prepared-case" class="field-title">Pretreatment CT pair</label>
+          <select id="prepared-case" required><option value="">Select a prepared case…</option></select>
           <div id="baseline-preview" hidden>
             <div class="baseline-pair">
               <figure><img id="baseline-A" width="256" height="256" alt="Arterial pretreatment CT"><figcaption>Arterial phase</figcaption></figure>

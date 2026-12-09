@@ -37,17 +37,10 @@
     return config?.prepared_cases?.find(item=>item.id===el("prepared-case").value);
   }
   function fillCases(ids) {
-    const select=el("prepared-case"), saved=select.value, group=el("case-choices");
-    select.replaceChildren(new Option("",""));group.replaceChildren();
+    const select=el("prepared-case"), saved=select.value;
+    select.replaceChildren(new Option("Select a prepared case…",""));
     for(const id of ids) {
       select.add(new Option(id,id));
-      const button=document.createElement("button");
-      button.type="button";button.value=id;button.textContent=id;
-      button.onclick=()=>{
-        if(select.value===id) return;
-        select.value=id;select.dispatchEvent(new Event("change"));
-      };
-      group.append(button);
     }
     if(ids.includes(saved)) select.value=saved;
   }
@@ -67,10 +60,7 @@
       radio.checked=radio.value===source;
       radio.disabled=uploading;
     }
-    for(const button of el("case-choices").children) {
-      button.disabled=uploading;
-      button.setAttribute("aria-pressed",String(button.value===el("prepared-case").value));
-    }
+    el("prepared-case").disabled=!prepared || uploading;
     el("baseline-preview").hidden=!item;
     if(remote && item?.id!==previewCase) {
       previewCase=item?.id;
