@@ -29,6 +29,8 @@
     child_pugh:{a:"A (5–6 points)",b:"B (7–9 points)"}
   };
   let config, job, timer, uploading = false;
+  const remote=window.wishReview;
+  let previewCase, frameSerial=0;
   const urlAtEntry = new URL(location.href);
   let source = urlAtEntry.searchParams.get("source")==="upload" ? "upload" : "prepared";
   function preset() {
@@ -53,11 +55,18 @@
     el("prepared-case").disabled=!prepared || !config || !!job || uploading;
     el("prepared-case").required=prepared;
     el("baseline-preview").hidden=!item;
+    if(remote && item?.id!==previewCase) {
+      previewCase=item?.id;
+      for(const p of Object.keys(phases)) el("baseline-"+p).removeAttribute("src");
+      if(item) remote.command({op:"preview",case:item.id}).then(images=>{
+        if(previewCase===item.id) for(const p of Object.keys(phases)) el("baseline-"+p).src=images[p];
+      }).catch(e=>notice("job-feedback",e.message,true));
+    }
     if (item) {
       el("reference-arm").value=item.reference_arm;
       for (const ph of Object.keys(phases)) {
         const src="/api/prepared/"+encodeURIComponent(item.id)+"/preview/"+ph;
-        if (el("baseline-"+ph).getAttribute("src")!==src) el("baseline-"+ph).src=src;
+        if (!remote && el("baseline-"+ph).getAttribute("src")!==src) el("baseline-"+ph).src=src;
       }
     }
     el("reference-arm").disabled=prepared || !editable || uploading;
@@ -70,6 +79,7 @@
     const node=el(id); node.textContent=text; node.hidden=!text; node.classList.toggle("error",error);
   }
   async function api(url, options={}) {
+    if(remote) return remote.api(url,options);
     const response=await fetch("/api/"+url, {cache:"no-store", ...options});
     const data=await response.json().catch(()=>({}));
     if (!response.ok) {
@@ -121,10 +131,17 @@
       el("phase-panels").append(panel);
     }
   }
-  function refreshSlices() {
+  async function refreshSlices() {
     if (!job || !reviewable.includes(job.stage)) return;
     const selected=el("phase").value, z=Number(el("slice").value)-1;
     const base="/api/jobs/"+job.id;
+    const serial=++frameSerial, id=job.id;
+    let frames;
+    if(remote) {
+      try { frames=await remote.command({op:"frame",job:id,slice:z}); }
+      catch(e) {if(serial===frameSerial) notice("job-feedback",e.message,true);return;}
+      if(serial!==frameSerial || job?.id!==id) return;
+    }
     el("slice-number").textContent=(z+1)+" of 144";
     for (const panel of el("phase-panels").children) {
       const phase=panel.dataset.phase;
@@ -144,9 +161,22 @@
         if (image.parentElement.hidden) {image.removeAttribute("src");continue;}
         const views={pre:"pre/TACE",observed:"observed/"+job.reference_arm,difference:"difference/"+job.reference_arm};
         const view=views[arm] || "detail/"+arm;
-        image.src=base+"/slices/"+view+"/"+phase+"/"+z;
+        if(remote && !frames[phase][arm]) { image.removeAttribute("src");continue; }
+        image.src=remote ? frames[phase][arm] : base+"/slices/"+view+"/"+phase+"/"+z;
         const link=image.parentElement.querySelector("a");
-        if (link) link.href=base+"/volumes/detail/"+arm+"/"+phase;
+        if (link && !remote) link.href=base+"/volumes/detail/"+arm+"/"+phase;
+        if (link && remote) {
+          link.href="#download";
+          link.onclick=async event=>{
+            event.preventDefault();
+            try {
+              const blob=await remote.command({op:"download",job:id,arm,phase});
+              const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+              a.download="WISH_virtual_CT_"+arm+"_"+phase+".nii.gz";a.click();
+              setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+            } catch(e){notice("job-feedback",e.message,true);}
+          };
+        }
       }
     }
   }
@@ -366,7 +396,7 @@
       render(null);
     } catch(e){
       for (const field of el("upload-form").elements) field.disabled=true;
-      notice("connection","Online inference is currently unavailable.",true);
+      notice("connection",remote ? e.message : "Online inference is currently unavailable.",true);
     }
   }
   init();
