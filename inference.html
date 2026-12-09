@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Online inference · WISH</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="inference.css">
+  <script src="survival-curve.js" defer></script><script src="inference.js" defer></script>
+</head>
+<body class="workspace">
+  <a class="skip-link" href="#workflow">Skip to inference</a>
+  <header class="site-header"><div class="header-inner">
+    <a class="wordmark" href="index.html" aria-label="WISH home"><img src="assets/favicon.svg" alt="" width="28" height="28"><span>WISH</span></a>
+    <nav aria-label="Website"><a href="index.html">Study overview</a><a href="index.html#synthesis">Study results</a><a href="inference.html" aria-current="page">Online inference</a></nav>
+  </div></header>
+  <main class="wrap" id="workflow">
+    <h1 class="workspace-heading">Online inference</h1>
+    <nav id="workflow-steps" class="steps" aria-label="Case workflow" hidden>
+      <a href="#imaging" aria-current="step">Baseline imaging</a><a href="#review">Virtual CT</a><a href="#clinical">Clinical prognosis</a>
+    </nav>
+    <p id="connection" class="notice" role="status" hidden></p>
+    <section id="imaging" class="work-section">
+      <div class="section-top"><div><h2>Baseline imaging</h2></div>
+        <button id="new-case" class="text-button" type="button" hidden>Start a new simulation</button></div>
+      <form id="upload-form">
+        <fieldset class="input-source"><legend>Imaging source</legend>
+          <label><input type="radio" name="source" value="prepared" checked> Prepared case</label>
+          <label><input type="radio" name="source" value="upload"> Upload my own CT</label>
+        </fieldset>
+        <div class="simulation-grid">
+        <div id="prepared-panel">
+          <label for="prepared-case" class="field-title">Pretreatment CT pair</label>
+          <select id="prepared-case" required disabled><option value="">Select a prepared case…</option></select>
+          <div id="baseline-preview" hidden>
+            <div class="baseline-pair">
+              <figure><img id="baseline-A" width="256" height="256" alt="Arterial pretreatment CT"><figcaption>Arterial phase</figcaption></figure>
+              <figure><img id="baseline-V" width="256" height="256" alt="Portal venous pretreatment CT"><figcaption>Portal venous phase</figcaption></figure>
+            </div>
+          </div>
+        </div>
+        <div id="upload-panel" hidden>
+        <div class="upload-grid">
+          <fieldset><legend>Arterial phase</legend>
+            <label class="file-slot">Pretreatment CT<input type="file" id="pre_A" accept=".nii,.gz" required></label>
+            <label class="file-slot">Lesion mask<input type="file" id="mask_A" accept=".nii,.gz" required></label>
+          </fieldset>
+          <fieldset><legend>Portal venous phase</legend>
+            <label class="file-slot">Pretreatment CT<input type="file" id="pre_V" accept=".nii,.gz" required></label>
+            <label class="file-slot">Lesion mask<input type="file" id="mask_V" accept=".nii,.gz" required></label>
+          </fieldset>
+        </div>
+        <p class="spec">Registered NIfTI (.nii or .nii.gz) · 256 × 256 × 144 · 1.25 × 1.25 × 1 mm</p>
+        </div>
+        <div class="condition-panel">
+        <div id="regimen-panel" class="regimen-field">
+          <label for="reference-arm">Regimen for the original lesion masks</label>
+          <select id="reference-arm" required>
+            <option value="">Select a regimen…</option><option value="TACE">TACE alone</option><option value="TACE_ICI">TACE plus ICIs and antiangiogenic agents</option>
+          </select>
+        </div>
+        <div class="baseline-note">
+          <label for="baseline-note" class="field-title">Treatment description <span>(required)</span></label>
+          <textarea id="baseline-note" maxlength="2000" rows="7" required placeholder="Enter the planned procedure, chemotherapy drugs and embolic materials in English."></textarea>
+        </div>
+        <div class="action-row"><button class="button button-primary" id="upload-submit" disabled>Generate virtual CT</button></div>
+        </div></div>
+      </form>
+      <div id="job-feedback" class="notice" role="status" aria-live="polite" hidden></div>
+      <button id="retry" class="button button-secondary" type="button" hidden>Retry processing</button>
+    </section>
+    <section id="review" class="work-section" hidden>
+      <div class="section-top"><h2>Virtual CT</h2></div>
+      <div id="viewer" hidden>
+        <div class="viewer-controls">
+          <label>Phase<select id="phase"><option value="both">Both phases</option><option value="A">Arterial</option><option value="V">Portal venous</option></select></label>
+          <label class="slice-control">Axial slice <output id="slice-number" for="slice">73 of 144</output><input id="slice" type="range" min="1" max="144" value="73"></label>
+        </div>
+        <div id="phase-panels" role="region" aria-label="CT comparison by phase" tabindex="0"></div>
+        <template id="phase-template">
+          <section class="phase-row"><h3></h3><div class="scan-grid">
+            <figure><img data-arm="pre"><figcaption>Pretreatment CT</figcaption></figure>
+            <figure hidden><img data-arm="observed"><figcaption>Registered post-treatment CT</figcaption></figure>
+            <figure><img data-arm="TACE"><figcaption>TACE alone <a download>Download NIfTI</a></figcaption></figure>
+            <figure><img data-arm="TACE_ICI"><figcaption>TACE plus ICIs and antiangiogenic agents <a download>Download NIfTI</a></figcaption></figure>
+            <figure><img data-arm="difference"><figcaption>Difference map</figcaption></figure>
+          </div></section>
+        </template>
+      </div>
+    </section>
+    <section id="clinical" class="work-section" hidden>
+      <div class="section-top"><div><h2>Clinical prognosis</h2><p id="clinical-status" hidden>Survival scoring is unavailable.</p></div></div>
+      <form id="clinical-form" hidden>
+        <div id="clinical-fields"></div>
+        <button class="button button-primary" id="score-submit">Compare 36-month RMST</button>
+      </form>
+      <p class="notice" id="score-feedback" role="status" hidden></p>
+      <div id="result" hidden>
+        <section class="survival-panel" id="survival-panel">
+          <h3>Predicted survival</h3>
+          <div class="survival-legend"><span>TACE alone</span><span>TACE plus ICIs and antiangiogenic agents</span></div>
+          <canvas id="survival-plot" role="img" aria-label="Smoothed predicted overall survival by treatment over 36 months"></canvas>
+        </section>
+        <section class="rmst-panel"><h3>36-month RMST</h3>
+          <table><thead><tr><th scope="col">Treatment</th><th scope="col">Months</th></tr></thead>
+            <tbody><tr><th scope="row">TACE alone</th><td id="rmst-tace"></td></tr>
+            <tr><th scope="row">TACE plus ICIs and antiangiogenic agents</th><td id="rmst-combo"></td></tr>
+            <tr id="delta"><th scope="row">Alternative − received</th><td id="rmst-delta"></td></tr></tbody>
+          </table>
+          <details id="model-details" hidden>
+            <summary id="model-name">Calibrated historical model</summary>
+            <p id="historical-inputs" hidden>The historical model also uses recorded iodised oil use and lymph node involvement when available.</p>
+            <p id="image-sensitivity" hidden></p>
+            <p id="support-note" hidden>This case includes inputs outside the calibration range.</p>
+          </details>
+        </section>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer wrap"><a class="footer-title" href="index.html">WISH</a><p>World model for Imaging and Survival prediction in Hepatocellular carcinoma</p><a href="#workflow">Back to top</a></footer>
+</body></html>

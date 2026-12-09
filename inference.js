@@ -1,0 +1,373 @@
+(() => {
+  "use strict";
+  const el = id => document.getElementById(id);
+  const slots = ["pre_A", "mask_A", "pre_V", "mask_V"];
+  const arms = {TACE: "TACE alone", TACE_ICI: "TACE plus ICIs and antiangiogenic agents"};
+  const busy = ["queued", "preparing_masks", "generating", "postprocessing", "scoring"];
+  const phases = {A:"Arterial", V:"Portal venous"};
+  const reviewable = ["images_ready", "awaiting_prognosis", "scoring", "complete"];
+  const labels = {
+    age:"Age", tbil:"Total bilirubin", sodium:"Sodium", alt:"ALT", ast:"AST", ggt:"GGT", alp:"ALP",
+    albumin:"Albumin", bun:"BUN", creatinine:"Creatinine", pt:"PT",
+    inr:"INR", hs_crp:"hs-CRP", haemoglobin:"Haemoglobin", platelets:"Platelet count", nlr:"NLR",
+    monocytes:"Monocyte count", afp:"AFP", cea:"CEA", ca19_9:"CA19-9", sex:"Sex", ecog:"ECOG PS",
+    aetiology:"Aetiology", bclc:"BCLC stage", pvtt:"Portal vein tumour thrombus", ascites:"Ascites", child_pugh:"Child–Pugh class"
+  };
+  const groups = [
+    ["Patient and tumour characteristics", ["age","sex","ecog","aetiology","bclc","pvtt","ascites","child_pugh"]],
+    ["Laboratory measurements", ["tbil","sodium","alt","ast","ggt","alp","albumin","bun","creatinine","pt","inr","hs_crp","haemoglobin","platelets","nlr","monocytes","afp","cea","ca19_9"]]
+  ];
+  const units = {"umol/L":"µmol l⁻¹","mmol/L":"mmol l⁻¹","U/L":"U l⁻¹","g/L":"g l⁻¹","mg/L":"mg l⁻¹",
+    "10^9/L":"10⁹ l⁻¹","ng/mL":"ng ml⁻¹","U/mL":"U ml⁻¹",ratio:""};
+  const categories = {
+    sex:{female:"Female",male:"Male"},
+    ecog:{"0":"0 · Unrestricted activity","1":"1 · Ambulatory, able to perform light work"},
+    aetiology:{hbv:"HBV infection",other:"Other aetiology"},
+    bclc:{a:"A (early)",b:"B (intermediate)",c:"C (advanced)"},
+    pvtt:{absent:"Absent","vp1-2":"Vp1–2"},
+    ascites:{absent:"Absent",mild:"Mild","moderate-to-severe":"Moderate-to-severe"},
+    child_pugh:{a:"A (5–6 points)",b:"B (7–9 points)"}
+  };
+  let config, job, timer, uploading = false;
+  const urlAtEntry = new URL(location.href);
+  let source = urlAtEntry.searchParams.get("source")==="upload" ? "upload" : "prepared";
+  function preset() {
+    return config?.prepared_cases?.find(item=>item.id===el("prepared-case").value);
+  }
+  function runAddress() {
+    const url = new URL(location.href);
+    url.searchParams.set("source",source);
+    if (job) url.searchParams.set("run",job.id); else url.searchParams.delete("run");
+    if (!job) url.hash="";
+    history.replaceState(null,"",url);
+  }
+  function sourceView(editable) {
+    const prepared=source==="prepared", item=prepared ? preset() : null;
+    el("upload-form").classList.toggle("prepared-layout",prepared);
+    el("prepared-panel").hidden=!prepared;
+    el("upload-panel").hidden=prepared;
+    for (const radio of document.querySelectorAll("input[name=source]")) {
+      radio.checked=radio.value===source;
+      radio.disabled=!config || !!job || uploading || (radio.value==="prepared" && !config.prepared_cases?.length);
+    }
+    el("prepared-case").disabled=!prepared || !config || !!job || uploading;
+    el("prepared-case").required=prepared;
+    el("baseline-preview").hidden=!item;
+    if (item) {
+      el("reference-arm").value=item.reference_arm;
+      for (const ph of Object.keys(phases)) {
+        const src="/api/prepared/"+encodeURIComponent(item.id)+"/preview/"+ph;
+        if (el("baseline-"+ph).getAttribute("src")!==src) el("baseline-"+ph).src=src;
+      }
+    }
+    el("reference-arm").disabled=prepared || !editable || uploading;
+    el("regimen-panel").hidden=prepared && !item;
+    el("upload-submit").textContent=prepared ? "Generate virtual CT" : "Upload and generate";
+    el("upload-submit").disabled=!config || !editable || uploading || (prepared && !item) || !el("baseline-note").value.trim();
+    el("upload-submit").hidden=!editable && !!job;
+  }
+  function notice(id, text, error=false) {
+    const node=el(id); node.textContent=text; node.hidden=!text; node.classList.toggle("error",error);
+  }
+  async function api(url, options={}) {
+    const response=await fetch("/api/"+url, {cache:"no-store", ...options});
+    const data=await response.json().catch(()=>({}));
+    if (!response.ok) {
+      const err=new Error(typeof data.detail==="string" ? data.detail : "The service could not complete this request.");
+      err.status=response.status; throw err;
+    }
+    return data;
+  }
+  function clinicalFields(schema) {
+    for (const [title,keys] of groups) {
+      const fieldset=document.createElement("fieldset"), legend=document.createElement("legend"), grid=document.createElement("div");
+      legend.textContent=title; grid.className="field-grid";
+      for (const key of keys) {
+        const label=document.createElement("label"), caption=document.createElement("span");
+        caption.textContent=labels[key]; label.append(caption);
+        const choices=schema.categorical[key];
+        const input=document.createElement(choices ? "select" : "input");
+        if (choices) {
+          input.add(new Option("Select…",""));
+          for (const [value,text] of Object.entries(categories[key])) {
+            if (choices.includes(value)) input.add(new Option(text,value));
+          }
+        } else {
+          input.type="number"; input.step="any";
+          const rawUnit=schema.continuous[key], displayUnit=units[rawUnit] ?? rawUnit;
+          if (displayUnit) {
+            const unit=document.createElement("small"); unit.textContent=" ("+displayUnit+")"; caption.append(unit);
+          }
+        }
+        input.name=key; input.required=true; label.append(input); grid.append(label);
+      }
+      fieldset.append(legend,grid); el("clinical-fields").append(fieldset);
+    }
+  }
+  function phasePanels() {
+    for (const [phase,title] of Object.entries(phases)) {
+      const panel=el("phase-template").content.firstElementChild.cloneNode(true);
+      panel.dataset.phase=phase;
+      const heading=panel.querySelector("h3");
+      heading.id="phase-"+phase; heading.textContent=title+" phase";
+      panel.setAttribute("aria-labelledby",heading.id);
+      for (const image of panel.querySelectorAll("img")) {
+        const arm=image.dataset.arm;
+        const kind={pre:"pretreatment CT",observed:"observed post-treatment CT",difference:"absolute difference between virtual CTs"};
+        image.alt=title+" axial "+(kind[arm] || "virtual CT for "+arms[arm]);
+        const link=image.parentElement.querySelector("a");
+        if (link) link.setAttribute("aria-label","Download "+title.toLowerCase()+" "+arms[arm]+" enhanced NIfTI");
+      }
+      el("phase-panels").append(panel);
+    }
+  }
+  function refreshSlices() {
+    if (!job || !reviewable.includes(job.stage)) return;
+    const selected=el("phase").value, z=Number(el("slice").value)-1;
+    const base="/api/jobs/"+job.id;
+    el("slice-number").textContent=(z+1)+" of 144";
+    for (const panel of el("phase-panels").children) {
+      const phase=panel.dataset.phase;
+      panel.hidden=selected!=="both" && selected!==phase;
+      if (panel.hidden) continue;
+      const grid=panel.querySelector(".scan-grid");
+      const received=grid.querySelector('img[data-arm="'+job.reference_arm+'"]')?.parentElement;
+      const firstTreatment=grid.querySelector('img[data-arm^="TACE"]').parentElement;
+      if (received && received!==firstTreatment) grid.insertBefore(received,firstTreatment);
+      for (const image of panel.querySelectorAll("img")) {
+        const arm=image.dataset.arm;
+        if (arm==="observed") {
+          image.parentElement.hidden=!(job.source==="prepared" && preset()?.has_followup && job.reference_arm);
+        } else if (arm==="difference") {
+          image.parentElement.hidden=!job.reference_arm;
+        }
+        if (image.parentElement.hidden) {image.removeAttribute("src");continue;}
+        const views={pre:"pre/TACE",observed:"observed/"+job.reference_arm,difference:"difference/"+job.reference_arm};
+        const view=views[arm] || "detail/"+arm;
+        image.src=base+"/slices/"+view+"/"+phase+"/"+z;
+        const link=image.parentElement.querySelector("a");
+        if (link) link.href=base+"/volumes/detail/"+arm+"/"+phase;
+      }
+    }
+  }
+  let plottedResult=null;
+  function drawSurvival() {
+    const plot=el("survival-plot"), curves=plottedResult?.survival_curves;
+    if (!curves || !plot.clientWidth) return;
+    const w=plot.clientWidth,h=plot.clientHeight,ratio=window.devicePixelRatio || 1;
+    plot.width=Math.round(w*ratio); plot.height=Math.round(h*ratio);
+    const ctx=plot.getContext("2d"); ctx.setTransform(ratio,0,0,ratio,0,0);
+    const left=51, right=w-12, top=10, bottom=h-41, horizon=plottedResult.horizon_months;
+    const x=t=>left+t*(right-left)/horizon, y=s=>bottom-s*(bottom-top);
+    ctx.font="12px Arial, sans-serif"; ctx.lineWidth=1;
+    for (const p of [0,.25,.5,.75,1]) {
+      ctx.strokeStyle="#e0e6e9"; ctx.beginPath(); ctx.moveTo(left,y(p)); ctx.lineTo(right,y(p)); ctx.stroke();
+      ctx.textAlign="right"; ctx.fillStyle="#48555b"; ctx.fillText(p.toFixed(2),left-6,y(p)+4);
+    }
+    ctx.textAlign="center";
+    for (let t=0;t<=horizon;t+=6) {
+      ctx.strokeStyle="#edf0f1"; ctx.beginPath();ctx.moveTo(x(t),top);ctx.lineTo(x(t),bottom);ctx.stroke();
+      ctx.fillText(String(t),x(t),bottom+17);
+    }
+    ctx.fillText("Time (months)",(left+right)/2,h-3);
+    ctx.save();ctx.translate(12,(bottom+top)/2);ctx.rotate(-Math.PI/2);
+    ctx.fillText("Survival probability",0,0);ctx.restore();
+    for (const [arm,color] of [["TACE","#cc6419"],["TACE_ICI","#13799c"]]) {
+      const curve=curves[arm];
+      ctx.strokeStyle=color;ctx.lineWidth=2.25;ctx.beginPath();ctx.moveTo(x(0),y(curve.survival[0]));
+      for (const segment of smoothSurvivalSegments(curve,horizon)) {
+        const {from,to,controls}=segment, third=(to-from)/3;
+        ctx.bezierCurveTo(x(from+third),y(controls[1]),x(to-third),y(controls[2]),x(to),y(controls[3]));
+      }
+      ctx.lineTo(x(horizon),y(curve.survival.at(-1)));
+      ctx.stroke();
+    }
+  }
+  new ResizeObserver(drawSurvival).observe(el("survival-plot"));
+  function signedMonths(value) {
+    const rounded=Number(value.toFixed(2));
+    return (rounded>0 ? "+" : "")+rounded.toFixed(2);
+  }
+  function resultView(result) {
+    el("result").hidden=!result;
+    plottedResult=result;
+    if (!result) return;
+    el("survival-panel").hidden=!result.survival_curves;
+    if (result.survival_curves) drawSurvival();
+    const a=result.rmst_months.TACE, b=result.rmst_months.TACE_ICI;
+    el("rmst-tace").textContent=a.toFixed(2); el("rmst-combo").textContent=b.toFixed(2);
+    const delta=result.delta_alternative_minus_received;
+    el("delta").hidden=!Number.isFinite(delta);
+    if (Number.isFinite(delta)) {
+      el("rmst-delta").textContent=signedMonths(delta);
+    }
+    const historical=result.method==="legacy_calibrated";
+    el("model-details").hidden=!historical && !result.image_sensitivity;
+    el("model-name").textContent=historical ? "Calibrated historical model" : "Treatment-specific models";
+    el("historical-inputs").hidden=!historical;
+    el("support-note").hidden=!result.outside_calibration;
+    const sensitivity=result.image_sensitivity;
+    el("image-sensitivity").hidden=!sensitivity;
+    if (sensitivity) {
+      const hu=sensitivity.paired_lesion_mae_hu;
+      el("image-sensitivity").textContent="The prognosis model uses virtual CTs generated with the original contour. Their mean absolute difference within the lesion was "+hu.A.toFixed(1)+
+        " HU in the arterial phase and "+hu.V.toFixed(1)+" HU in the portal venous phase. Substituting the alternative CT while holding treatment fixed changed RMST by "+
+        signedMonths(sensitivity.delta_months)+" months on average across the two treatments.";
+    }
+  }
+  function schedule(id, delay=1800) {
+    clearTimeout(timer);
+    timer=setTimeout(async()=>{
+      if (job?.id!==id) return;
+      try {const next=await api("jobs/"+id); if (job?.id===id) render(next);}
+      catch (err) {
+        if (job?.id!==id) return;
+        notice("job-feedback",err.message,true);
+        if (err.status!==404) schedule(id,4500);
+      }
+    },delay);
+  }
+  function render(next) {
+    clearTimeout(timer);
+    const previous=job; job=next;
+    const stage=job?.stage, hasImages=reviewable.includes(stage);
+    const editable=!job || ["input","waiting_model","interrupted"].includes(stage);
+    if (job) source=job.source==="prepared" ? "prepared" : "upload";
+    if (job?.prepared_case) el("prepared-case").value=job.prepared_case;
+    if (previous?.id!==job?.id && job?.reference_arm) el("reference-arm").value=job.reference_arm;
+    el("baseline-note").disabled=!editable || uploading;
+    if (previous?.id!==job?.id && job) {
+      if (typeof job.baseline_note==="string") el("baseline-note").value=job.baseline_note;
+      else if (!previous && !uploading && job.prepared_case) el("baseline-note").value=preset()?.treatment_description || "";
+    }
+    sourceView(editable);
+    for (const slot of slots) {
+      el(slot).disabled=source!=="upload" || !editable || uploading;
+      el(slot).required=source==="upload" && !job?.files.includes(slot);
+      const existing=el(slot).parentElement.querySelector("small");
+      if (existing) existing.remove();
+      if (source==="upload" && editable && job?.files.includes(slot)) {
+        const hint=document.createElement("small"); hint.textContent="Saved on server"; el(slot).after(hint);
+      }
+    }
+    runAddress();
+    el("new-case").hidden=!job || uploading || busy.includes(stage);
+    el("retry").hidden=!["waiting_model","interrupted"].includes(stage);
+    el("retry").disabled=uploading;
+    el("viewer").hidden=!hasImages;
+    for (const name of ["review","clinical","workflow-steps"]) el(name).hidden=!hasImages;
+    el("clinical-form").hidden=!hasImages;
+    if (!hasImages) {
+      for (const img of el("phase-panels").querySelectorAll("img[src]")) img.removeAttribute("src");
+      for (const link of el("phase-panels").querySelectorAll("a[href]")) link.removeAttribute("href");
+    }
+    if (previous?.id !== job?.id) {
+      const values=job?.clinical || job?.clinical_defaults || {};
+      for (const field of el("clinical-fields").querySelectorAll("input, select")) {
+        field.value=values[field.name] ?? "";
+        field.title=job?.source==="prepared" ? preset()?.input_sources?.[field.name] || "" : "";
+      }
+    }
+    el("score-submit").disabled=stage==="scoring";
+    el("score-submit").textContent=config?.prognosis ? "Compare 36-month RMST" : "Save baseline variables";
+    for (const input of el("clinical-fields").querySelectorAll("input,select")) input.disabled=stage==="scoring";
+    const messages={
+      queued:"Queued. Generation usually takes several minutes once it starts.", preparing_masks:"Preparing lesion masks…",
+      generating:"Generating virtual CT. This usually takes several minutes.", postprocessing:"Enhancing CT detail…",
+      images_ready:"Virtual CT ready.", scoring:"Estimating survival…", complete:"Prognosis complete."
+    };
+    notice("job-feedback",stage==="awaiting_prognosis" ? "" : job?.message || messages[stage] || "",stage==="interrupted");
+    if (stage==="awaiting_prognosis") notice("score-feedback",job.message);
+    el("clinical-status").hidden=Boolean(config?.prognosis);
+    resultView(job?.result);
+    const active=hasImages ? (["awaiting_prognosis","complete","scoring"].includes(stage)?"#clinical":"#review") : "#imaging";
+    for (const link of document.querySelectorAll(".steps a")) {
+      if (link.hash===active) link.setAttribute("aria-current","step"); else link.removeAttribute("aria-current");
+    }
+    if (hasImages && (previous?.id!==job.id || !reviewable.includes(previous?.stage))) {
+      const item=job.source==="prepared" ? preset() : null;
+      if (item) el("slice").value=item.preview_slice;
+      refreshSlices();
+      if (previous?.id===job.id) el("review").scrollIntoView({block:"start"});
+    }
+    if (busy.includes(stage)) schedule(job.id);
+  }
+  function clearCase() {
+    el("upload-form").reset(); el("clinical-form").reset(); notice("score-feedback","");
+    el("slice").value=73; el("phase").value="both"; render(null);
+  }
+  async function upload(settings) {
+    const files=source==="upload" ? slots.map(slot=>[slot,el(slot).files[0]]).filter(([,f])=>f) : [];
+    if (files.some(([,f])=>f.size===0 || f.size>96*1024*1024)) throw Error("Each NIfTI must be nonempty and at most 96 MiB.");
+    if (!job) {
+      const draft=source==="prepared" ? "jobs?prepared_case="+encodeURIComponent(el("prepared-case").value) : "jobs";
+      render(await api(draft,{method:"POST"}));
+    }
+    for (const [slot,file] of files) {
+      notice("job-feedback","Uploading and validating "+slot.replace("pre","CT").replace("mask","mask")+"…");
+      const state=await api("jobs/"+job.id+"/files/"+slot,{method:"PUT",body:file});
+      el(slot).value=""; render(state);
+    }
+    render(await api("jobs/"+job.id+"/start",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(settings)}));
+  }
+  el("upload-form").addEventListener("submit",async event=>{
+    event.preventDefault(); if (uploading) return;
+    const settings={baseline_note:el("baseline-note").value.trim(), reference_arm:el("reference-arm").value};
+    uploading=true; render(job);
+    let error;
+    try {await upload(settings);} catch(e) {error=e.message;}
+    finally {uploading=false;render(job);if(error) notice("job-feedback",error,true);}
+  });
+  el("new-case").addEventListener("click",()=>{
+    const item=job?.prepared_case, note=job?.resubmit_description ?? el("baseline-note").value;
+    clearCase();
+    if (item) {el("prepared-case").value=item;el("baseline-note").value=note || preset()?.treatment_description || "";render(null);}
+    el("imaging").scrollIntoView({block:"start"});el("baseline-note").focus();
+  });
+  for (const radio of document.querySelectorAll("input[name=source]")) radio.onchange=()=>{
+    source=radio.value;el("reference-arm").value="";
+    el("baseline-note").value=source==="prepared" ? preset()?.treatment_description || "" : "";
+    render(null);
+  };
+  el("prepared-case").addEventListener("change",()=>{
+    el("baseline-note").value=preset()?.treatment_description || "";
+    render(job);
+  });
+  el("baseline-note").addEventListener("input",()=>sourceView(!job || ["input","waiting_model","interrupted"].includes(job.stage)));
+  el("retry").addEventListener("click",async()=>{
+    el("upload-form").requestSubmit(el("upload-submit"));
+  });
+  el("phase").addEventListener("change",refreshSlices);
+  let sliceTimer;
+  el("slice").addEventListener("input",()=>{el("slice-number").textContent=el("slice").value+" of 144";clearTimeout(sliceTimer);sliceTimer=setTimeout(refreshSlices,70);});
+  el("clinical-form").addEventListener("input",()=>{resultView(null);notice("score-feedback","");});
+  el("clinical-form").addEventListener("submit",async event=>{
+    event.preventDefault(); el("score-submit").disabled=true; notice("score-feedback","");
+    const values=Object.fromEntries(new FormData(el("clinical-form")));
+    try {
+      render(await api("jobs/"+job.id+"/prognosis",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)}));
+    } catch(e){notice("score-feedback",e.message,true);el("score-submit").disabled=false;}
+  });
+  async function init() {
+    try {
+      config=await api("config"); clinicalFields(config.clinical); phasePanels();
+      for (const item of config.prepared_cases || []) {
+        el("prepared-case").add(new Option(item.id,item.id));
+      }
+      if (!config.prepared_cases?.length) source="upload";
+      const gaps=[];
+      if(!config.generator) gaps.push("The GPU worker is currently unavailable. You can prepare the inputs here.");
+      notice("connection",gaps.join(" "));
+      const id=urlAtEntry.searchParams.get("run");
+      if(id) {
+        try {const saved=await api("jobs/"+encodeURIComponent(id));render(saved);return;} catch(e){if(e.status!==404) throw e;}
+      }
+      render(null);
+    } catch(e){
+      for (const field of el("upload-form").elements) field.disabled=true;
+      notice("connection","Online inference is currently unavailable.",true);
+    }
+  }
+  init();
+})();
