@@ -3,26 +3,7 @@
   const store = "wish-transfer-v1";
   if (fragment.has("mail") && fragment.has("key")) sessionStorage.setItem(store, fragment.toString());
   const invite = new URLSearchParams(sessionStorage.getItem(store) || "");
-  if (!invite.has("mail")) {
-    if (location.hostname==="yunhong-1.github.io" || location.hostname.endsWith(".hf.space")) {
-      const form=document.getElementById("review-access");
-      form.hidden=false;
-      form.onsubmit=event=>{
-        event.preventDefault();
-        const field=document.getElementById("review-invitation");
-        try {
-          const token=new URLSearchParams(new URL(field.value.trim()).hash.slice(1));
-          if(!token.has("mail") || !token.has("key")) throw Error();
-          sessionStorage.setItem(store,token.toString());
-          location.reload();
-        } catch {
-          field.setCustomValidity("Paste the full reviewer invitation link.");field.reportValidity();
-          field.oninput=()=>field.setCustomValidity("");
-        }
-      };
-    }
-    return;
-  }
+  if (!invite.has("mail")) return;
   const allowed = url => {
     const u = new URL(url);
     if (u.origin !== "https://s3.hf.co" || !u.pathname.startsWith("/YunHong123/wish-transfer-test/reviews/")) throw Error("Invalid review invitation.");

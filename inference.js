@@ -383,7 +383,10 @@
     } catch(e){notice("score-feedback",e.message,true);el("score-submit").disabled=false;}
   });
   async function init() {
-    if(!el("review-access").hidden && !remote) return;
+    if(!remote && location.hostname==="yunhong-1.github.io") {
+      notice("connection","Open the private review link to start inference.");
+      return;
+    }
     try {
       config=await api("config"); clinicalFields(config.clinical); phasePanels();
       for (const item of config.prepared_cases || []) {
