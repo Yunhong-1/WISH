@@ -30,7 +30,7 @@
   };
   let config, job, timer, uploading = false;
   const remote=window.wishReview;
-  let previewCase, sliceTimer, pendingSlice, loadingSlice=false;
+  let previewCase, sliceTimer, slicePointer, pendingSlice, loadingSlice=false;
   const sliceCache=new Map();
   const urlAtEntry = new URL(location.href);
   let source = urlAtEntry.searchParams.get("source")==="upload" ? "upload" : "prepared";
@@ -229,8 +229,10 @@
   function refreshSlices() {
     if (!job || !reviewable.includes(job.stage)) return;
     const id=job.id, z=Number(el("slice").value)-1;
-    if (!remote) {
-      showSlice(id,z);
+    const cached=sliceCache.get(id+"/"+z);
+    if (!remote || cached) {
+      pendingSlice=null;
+      showSlice(id,z,cached);
       return;
     }
     pendingSlice={id,z};
@@ -434,10 +436,25 @@
     el("upload-form").requestSubmit(el("upload-submit"));
   });
   el("phase").addEventListener("change",updatePhaseVisibility);
-  el("slice").addEventListener("input",()=>{
+  function queueSlice() {
     clearTimeout(sliceTimer);
-    sliceTimer=setTimeout(refreshSlices,90);
+    if (slicePointer===undefined) sliceTimer=setTimeout(refreshSlices,remote ? 230 : 0);
+  }
+  el("slice").addEventListener("input",queueSlice);
+  el("slice").addEventListener("pointerdown",event=>{
+    if (!remote) return;
+    slicePointer=event.pointerId;
+    clearTimeout(sliceTimer);
+    pendingSlice=null;
   });
+  function finishSliceDrag(event) {
+    if (slicePointer!==event.pointerId) return;
+    slicePointer=undefined;
+    clearTimeout(sliceTimer);
+    sliceTimer=setTimeout(refreshSlices,0);
+  }
+  window.addEventListener("pointerup",finishSliceDrag);
+  window.addEventListener("pointercancel",finishSliceDrag);
   el("clinical-form").addEventListener("input",()=>{resultView(null);notice("score-feedback","");});
   el("clinical-form").addEventListener("submit",async event=>{
     event.preventDefault(); el("score-submit").disabled=true; notice("score-feedback","");
