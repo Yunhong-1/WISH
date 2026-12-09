@@ -246,19 +246,7 @@
     if (Number.isFinite(delta)) {
       el("rmst-delta").textContent=signedMonths(delta);
     }
-    const historical=result.method==="legacy_calibrated";
-    el("model-details").hidden=!historical && !result.image_sensitivity;
-    el("model-name").textContent=historical ? "Calibrated historical model" : "Treatment-specific models";
-    el("historical-inputs").hidden=!historical;
     el("support-note").hidden=!result.outside_calibration;
-    const sensitivity=result.image_sensitivity;
-    el("image-sensitivity").hidden=!sensitivity;
-    if (sensitivity) {
-      const hu=sensitivity.paired_lesion_mae_hu;
-      el("image-sensitivity").textContent="The prognosis model uses virtual CTs generated with the original contour. Their mean absolute difference within the lesion was "+hu.A.toFixed(1)+
-        " HU in the arterial phase and "+hu.V.toFixed(1)+" HU in the portal venous phase. Substituting the alternative CT while holding treatment fixed changed RMST by "+
-        signedMonths(sensitivity.delta_months)+" months on average across the two treatments.";
-    }
   }
   function schedule(id, delay=1800) {
     clearTimeout(timer);
