@@ -7,7 +7,7 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/prepared-cases.json" as="fetch" crossorigin>
   <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="inference.css?v=20261210c">
-  <script src="survival-curve.js" defer></script><script src="public-session.js" defer></script><script src="reviewer-transfer.js?v=20261210g" defer></script><script src="inference.js?v=20261210g" defer></script>
+  <script src="survival-curve.js" defer></script><script src="public-session.js" defer></script><script src="reviewer-transfer.js?v=20261210g" defer></script><script src="inference.js?v=20261210h" defer></script>
 </head>
 <body class="workspace">
   <a class="skip-link" href="#workflow">Skip to inference</a>
@@ -76,6 +76,7 @@
         <div class="viewer-controls">
           <label>Phase<select id="phase"><option value="both">Both phases</option><option value="A">Arterial</option><option value="V">Portal venous</option></select></label>
           <label class="slice-control">Axial slice <output id="slice-number" for="slice">73 of 144</output><input id="slice" type="range" min="1" max="144" value="73"></label>
+          <span id="slice-loading" class="micro" role="status" hidden></span>
         </div>
         <div id="phase-panels" role="region" aria-label="CT comparison by phase" tabindex="0"></div>
         <template id="phase-template">

@@ -5,6 +5,7 @@
   const arms = {TACE: "TACE alone", TACE_ICI: "TACE plus ICIs and antiangiogenic agents"};
   const busy = ["queued", "preparing_masks", "generating", "postprocessing", "scoring"];
   const phases = {A:"Arterial", V:"Portal venous"};
+  const sliceCount=144;
   const reviewable = ["images_ready", "awaiting_prognosis", "scoring", "complete"];
   const labels = {
     age:"Age", tbil:"Total bilirubin", sodium:"Sodium", alt:"ALT", ast:"AST", ggt:"GGT", alp:"ALP",
@@ -32,8 +33,7 @@
   const remote=window.wishReview;
   let previewCase, sliceTimer, slicePointer, pendingSlice, frameShown, loadingSlice=false;
   const sliceCache=new Map();
-  const slicePacks=new Map();
-  let prefetchController=new AbortController();
+  let slicePreload;
   const urlAtEntry = new URL(location.href);
   let source = urlAtEntry.searchParams.get("source")==="upload" ? "upload" : "prepared";
   let catalog = [], catalogLoading=Boolean(remote), connecting=true, caseLoadingTimer;
@@ -206,46 +206,73 @@
       }
     }
     frameShown=id+"/"+z;
-    el("slice-number").textContent=(z+1)+" of 144";
+    el("slice-number").textContent=(z+1)+" of "+sliceCount;
     el("phase-panels").setAttribute("aria-busy","false");
   }
   function matchesSlice({id,z}) {
     return job?.id===id && reviewable.includes(job.stage) && Number(el("slice").value)===z+1;
   }
   function rememberSlice(id,z,frames) {
-    const key=id+"/"+z;
-    sliceCache.delete(key);
-    sliceCache.set(key,frames);
-    if (sliceCache.size>48) sliceCache.delete(sliceCache.keys().next().value);
+    sliceCache.set(id+"/"+z,frames);
+  }
+  function updateSliceLoading() {
+    const loading=slicePreload?.scheduled.size && sliceCache.size<sliceCount;
+    notice("slice-loading",loading ? "Loading slices… "+sliceCache.size+" of "+sliceCount : "");
+  }
+  function resetSlicePreload() {
+    slicePreload?.controller.abort();
+    slicePreload=null;
+    sliceCache.clear();
+    updateSliceLoading();
+  }
+  async function downloadSlicePack(pack,signal) {
+    const until=Date.now()+180000;
+    while (!signal.aborted && Date.now()<until) {
+      const frames=await remote.readSlicePack(pack,signal).catch(()=>null);
+      if (frames?.length===pack.last-pack.first+1) return frames;
+      if (!signal.aborted) await new Promise(resolve=>setTimeout(resolve,2800));
+    }
+    return null;
+  }
+  async function loadSlicePacks(preload) {
+    const {id,controller}=preload;
+    const signal=controller.signal;
+    preload.active++;
+    try {
+      while (!signal.aborted && preload.pending.length) {
+        const pack=preload.pending.shift();
+        const frames=await downloadSlicePack(pack,signal);
+        if (signal.aborted || job?.id!==id) return;
+        preload.scheduled.delete(pack.name);
+        if (frames) {
+          frames.forEach((slice,index)=>rememberSlice(id,pack.first+index,slice));
+          const z=Number(el("slice").value)-1;
+          if (slicePointer===undefined && z>=pack.first && z<=pack.last && matchesSlice({id,z}) && frameShown!==id+"/"+z) {
+            pendingSlice=null;
+            showSlice(id,z,frames[z-pack.first]);
+          }
+        }
+        updateSliceLoading();
+      }
+    } finally {
+      preload.active--;
+    }
   }
   function prefetchSlices(id,packs) {
-    const {signal}=prefetchController;
+    if (!slicePreload) {
+      slicePreload={id,controller:new AbortController(),active:0,pending:[],scheduled:new Set()};
+    }
+    const preload=slicePreload;
     for (const pack of packs) {
-      if (slicePacks.has(pack.name)) continue;
+      if (preload.scheduled.has(pack.name)) continue;
       let firstMissing=pack.first;
       while (firstMissing<=pack.last && sliceCache.has(id+"/"+firstMissing)) firstMissing++;
       if (firstMissing>pack.last) continue;
-      const load=async()=>{
-        for (let attempt=0; attempt<12 && !signal.aborted; attempt++) {
-          const frames=await remote.readSlicePack(pack,signal).catch(()=>null);
-          if (signal.aborted || job?.id!==id) return;
-          if (frames) {
-            frames.forEach((slice,index)=>rememberSlice(id,pack.first+index,slice));
-            const z=Number(el("slice").value)-1;
-            if (z>=pack.first && z<=pack.last && matchesSlice({id,z}) && frameShown!==id+"/"+z) {
-              pendingSlice=null;
-              showSlice(id,z,frames[z-pack.first]);
-            }
-            return;
-          }
-          await new Promise(resolve=>setTimeout(resolve,2500));
-        }
-      };
-      const task=load().catch(()=>{}).finally(()=>{
-        if (slicePacks.get(pack.name)===task) slicePacks.delete(pack.name);
-      });
-      slicePacks.set(pack.name,task);
+      preload.scheduled.add(pack.name);
+      preload.pending.push(pack);
     }
+    while (preload.active<2 && preload.pending.length) loadSlicePacks(preload);
+    updateSliceLoading();
   }
   async function loadSlices() {
     if (loadingSlice) return;
@@ -260,7 +287,7 @@
           const key=id+"/"+z;
           let frames=sliceCache.get(key);
           if (!frames) {
-            const reply=await remote.command({op:"frame",job:id,slice:z,prefetch:true});
+            const reply=await remote.command({op:"frame",job:id,slice:z,prefetch:"all"});
             frames=reply.frames || reply;
             if (job?.id===id && reviewable.includes(job.stage)) {
               rememberSlice(id,z,frames);
@@ -387,17 +414,14 @@
     el("viewer").hidden=!hasImages;
     for (const name of ["review","clinical","workflow-steps"]) el(name).hidden=!hasImages;
     el("clinical-form").hidden=!hasImages;
-    if (!hasImages) {
+    if (previous?.id!==job?.id || !hasImages) {
       clearTimeout(sliceTimer);
       pendingSlice=null;
       frameShown=null;
-      if (sliceCache.size || slicePacks.size) {
-        prefetchController.abort();
-        prefetchController=new AbortController();
-        sliceCache.clear();
-        slicePacks.clear();
-      }
+      if (sliceCache.size || slicePreload) resetSlicePreload();
       el("phase-panels").setAttribute("aria-busy","false");
+    }
+    if (!hasImages) {
       for (const img of el("phase-panels").querySelectorAll("img[src]")) img.removeAttribute("src");
       for (const link of el("phase-panels").querySelectorAll("a[href]")) link.removeAttribute("href");
     }
