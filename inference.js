@@ -30,7 +30,8 @@
   };
   let config, job, timer, uploading = false;
   const remote=window.wishReview;
-  let previewCase, frameSerial=0;
+  let previewCase, sliceTimer, pendingSlice, loadingSlice=false;
+  const sliceCache=new Map();
   const urlAtEntry = new URL(location.href);
   let source = urlAtEntry.searchParams.get("source")==="upload" ? "upload" : "prepared";
   let catalog = [];
@@ -146,22 +147,16 @@
       el("phase-panels").append(panel);
     }
   }
-  async function refreshSlices() {
-    if (!job || !reviewable.includes(job.stage)) return;
-    const selected=el("phase").value, z=Number(el("slice").value)-1;
-    const base="/api/jobs/"+job.id;
-    const serial=++frameSerial, id=job.id;
-    let frames;
-    if(remote) {
-      try { frames=await remote.command({op:"frame",job:id,slice:z}); }
-      catch(e) {if(serial===frameSerial) notice("job-feedback",e.message,true);return;}
-      if(serial!==frameSerial || job?.id!==id) return;
+  function updatePhaseVisibility() {
+    const selected=el("phase").value;
+    for (const panel of el("phase-panels").children) {
+      panel.hidden=selected!=="both" && selected!==panel.dataset.phase;
     }
-    el("slice-number").textContent=(z+1)+" of 144";
+  }
+  function showSlice(id,z,frames) {
+    const base="/api/jobs/"+id;
     for (const panel of el("phase-panels").children) {
       const phase=panel.dataset.phase;
-      panel.hidden=selected!=="both" && selected!==phase;
-      if (panel.hidden) continue;
       const grid=panel.querySelector(".scan-grid");
       const received=grid.querySelector('img[data-arm="'+job.reference_arm+'"]')?.parentElement;
       const firstTreatment=grid.querySelector('img[data-arm^="TACE"]').parentElement;
@@ -194,6 +189,53 @@
         }
       }
     }
+    el("slice-number").textContent=(z+1)+" of 144";
+    el("phase-panels").setAttribute("aria-busy","false");
+  }
+  function matchesSlice({id,z}) {
+    return job?.id===id && reviewable.includes(job.stage) && Number(el("slice").value)===z+1;
+  }
+  async function loadSlices() {
+    if (loadingSlice) return;
+    loadingSlice=true;
+    try {
+      while (pendingSlice) {
+        const request=pendingSlice;
+        pendingSlice=null;
+        if (!matchesSlice(request)) continue;
+        const {id,z}=request;
+        try {
+          const key=id+"/"+z;
+          let frames=sliceCache.get(key);
+          if (!frames) {
+            frames=await remote.command({op:"frame",job:id,slice:z});
+            if (job?.id===id && reviewable.includes(job.stage)) {
+              if (sliceCache.size>=12) sliceCache.delete(sliceCache.keys().next().value);
+              sliceCache.set(key,frames);
+            }
+          }
+          if (matchesSlice(request)) showSlice(id,z,frames);
+        } catch(e) {
+          if (matchesSlice(request)) {
+            el("phase-panels").setAttribute("aria-busy","false");
+            notice("job-feedback",e.message,true);
+          }
+        }
+      }
+    } finally {
+      loadingSlice=false;
+    }
+  }
+  function refreshSlices() {
+    if (!job || !reviewable.includes(job.stage)) return;
+    const id=job.id, z=Number(el("slice").value)-1;
+    if (!remote) {
+      showSlice(id,z);
+      return;
+    }
+    pendingSlice={id,z};
+    el("phase-panels").setAttribute("aria-busy","true");
+    loadSlices();
   }
   let plottedResult=null;
   function drawSurvival() {
@@ -291,6 +333,10 @@
     for (const name of ["review","clinical","workflow-steps"]) el(name).hidden=!hasImages;
     el("clinical-form").hidden=!hasImages;
     if (!hasImages) {
+      clearTimeout(sliceTimer);
+      pendingSlice=null;
+      sliceCache.clear();
+      el("phase-panels").setAttribute("aria-busy","false");
       for (const img of el("phase-panels").querySelectorAll("img[src]")) img.removeAttribute("src");
       for (const link of el("phase-panels").querySelectorAll("a[href]")) link.removeAttribute("href");
     }
@@ -321,6 +367,7 @@
       if (link.hash===active) link.setAttribute("aria-current","step"); else link.removeAttribute("aria-current");
     }
     if (hasImages && (previous?.id!==job.id || !reviewable.includes(previous?.stage))) {
+      updatePhaseVisibility();
       const item=job.source==="prepared" ? preset() : null;
       if (item) el("slice").value=item.preview_slice;
       refreshSlices();
@@ -386,9 +433,11 @@
   el("retry").addEventListener("click",async()=>{
     el("upload-form").requestSubmit(el("upload-submit"));
   });
-  el("phase").addEventListener("change",refreshSlices);
-  let sliceTimer;
-  el("slice").addEventListener("input",()=>{el("slice-number").textContent=el("slice").value+" of 144";clearTimeout(sliceTimer);sliceTimer=setTimeout(refreshSlices,70);});
+  el("phase").addEventListener("change",updatePhaseVisibility);
+  el("slice").addEventListener("input",()=>{
+    clearTimeout(sliceTimer);
+    sliceTimer=setTimeout(refreshSlices,90);
+  });
   el("clinical-form").addEventListener("input",()=>{resultView(null);notice("score-feedback","");});
   el("clinical-form").addEventListener("submit",async event=>{
     event.preventDefault(); el("score-submit").disabled=true; notice("score-feedback","");

@@ -47,6 +47,7 @@
 .notice{padding:12px 14px;border-left:3px solid var(--teal);background:var(--soft);color:var(--ink);line-height:1.5}
 .notice.error{border-color:#a05335;background:#fdf3ee}
 .viewer-controls{align-items:end;margin:0 0 15px}
+#phase-panels[aria-busy="true"]{cursor:progress}
 .viewer-controls label{min-width:135px}
 .slice-control{flex:1;position:relative}.slice-control output{position:absolute;right:0;font-size:12px;color:var(--muted)}
 .slice-control input{height:26px;accent-color:var(--teal)}
