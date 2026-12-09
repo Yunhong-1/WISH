@@ -252,7 +252,7 @@
       try {const next=await api("jobs/"+id); if (job?.id===id) render(next);}
       catch (err) {
         if (job?.id!==id) return;
-        notice("job-feedback",err.message,true);
+        notice(job.stage==="scoring" ? "score-feedback" : "job-feedback",err.message,true);
         if (err.status!==404) schedule(id,4500);
       }
     },delay);
@@ -307,9 +307,12 @@
       images_ready:"Virtual CT ready.", scoring:"Estimating survival…", complete:"Prognosis complete."
     };
     notice("job-feedback",stage==="awaiting_prognosis" ? "" : job?.message || messages[stage] || "",stage==="interrupted");
-    if (stage==="awaiting_prognosis") notice("score-feedback",job.message);
+    const scoreMessage=stage==="scoring" ? job.message || messages.scoring :
+      (stage==="awaiting_prognosis" || (stage==="images_ready" && job.clinical) ? job.message : "");
+    notice("score-feedback",scoreMessage,Boolean(scoreMessage && stage==="images_ready"));
     el("clinical-status").hidden=Boolean(config?.prognosis);
     resultView(job?.result);
+    if (stage==="complete" && previous?.stage==="scoring") el("result").scrollIntoView({block:"nearest"});
     const active=hasImages ? (["awaiting_prognosis","complete","scoring"].includes(stage)?"#clinical":"#review") : "#imaging";
     for (const link of document.querySelectorAll(".steps a")) {
       if (link.hash===active) link.setAttribute("aria-current","step"); else link.removeAttribute("aria-current");
@@ -380,6 +383,7 @@
     } catch(e){notice("score-feedback",e.message,true);el("score-submit").disabled=false;}
   });
   async function init() {
+    if(!el("review-access").hidden && !remote) return;
     try {
       config=await api("config"); clinicalFields(config.clinical); phasePanels();
       for (const item of config.prepared_cases || []) {

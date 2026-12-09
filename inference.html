@@ -20,6 +20,11 @@
       <a href="#imaging" aria-current="step">Baseline imaging</a><a href="#review">Virtual CT</a><a href="#clinical">Clinical prognosis</a>
     </nav>
     <p id="connection" class="notice" role="status" hidden></p>
+    <form id="review-access" hidden>
+      <label for="review-invitation">Reviewer invitation link</label>
+      <input id="review-invitation" type="password" autocomplete="off" required>
+      <button class="button button-primary" type="submit">Open workspace</button>
+    </form>
     <section id="imaging" class="work-section">
       <div class="section-top"><div><h2>Baseline imaging</h2></div>
         <button id="new-case" class="text-button" type="button" hidden>Start a new simulation</button></div>
