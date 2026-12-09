@@ -227,7 +227,7 @@
       if (firstMissing>pack.last) continue;
       const load=async()=>{
         for (let attempt=0; attempt<12 && !signal.aborted; attempt++) {
-          const frames=await remote.readSlicePack(pack,signal);
+          const frames=await remote.readSlicePack(pack,signal).catch(()=>null);
           if (signal.aborted || job?.id!==id) return;
           if (frames) {
             frames.forEach((slice,index)=>rememberSlice(id,pack.first+index,slice));

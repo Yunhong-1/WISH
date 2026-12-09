@@ -108,7 +108,7 @@
   }
   async function readSlicePack({name,url},signal) {
     const response=await fetch(allowed(url),{
-      cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])
+      cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])
     });
     if(response.status===404) return null;
     if(!response.ok) throw Error("Slice prefetch is unavailable.");
