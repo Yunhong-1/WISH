@@ -6,8 +6,8 @@
   <title>Online inference · WISH</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/prepared-cases.json" as="fetch" crossorigin>
-  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="inference.css?v=20261210c">
-  <script src="survival-curve.js" defer></script><script src="public-session.js" defer></script><script src="reviewer-transfer.js?v=20261210g" defer></script><script src="inference.js?v=20261210i" defer></script>
+  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="inference.css?v=20261210j">
+  <script src="survival-curve.js" defer></script><script src="public-session.js" defer></script><script src="reviewer-transfer.js?v=20261210g" defer></script><script src="inference.js?v=20261210j" defer></script>
 </head>
 <body class="workspace">
   <a class="skip-link" href="#workflow">Skip to inference</a>
@@ -18,11 +18,12 @@
   <main class="wrap" id="workflow">
     <h1 class="workspace-heading">Online inference</h1>
     <nav id="workflow-steps" class="steps" aria-label="Case workflow" hidden>
-      <a href="#imaging" aria-current="step">Baseline imaging</a><a href="#review">Virtual CT</a><a href="#clinical">Clinical prognosis</a>
+      <a href="#imaging" aria-current="step">Baseline imaging</a><a href="#review">Virtual CT</a><a href="#clinical">Individualized treatment selection</a>
     </nav>
     <p id="connection" class="notice" role="status" hidden></p>
     <section id="imaging" class="work-section">
-      <div class="section-top"><div><h2>Baseline imaging</h2></div>
+      <div class="section-top"><div><h2>Baseline imaging</h2>
+        <p id="treatment-next">Continue to Individualized treatment selection after CT generation.</p></div>
         <button id="new-case" class="text-button" type="button" hidden>Start a new simulation</button></div>
       <form id="upload-form">
         <fieldset class="input-source"><legend>Imaging source</legend>
@@ -43,12 +44,32 @@
         <div id="upload-panel" hidden>
         <div class="upload-grid">
           <fieldset><legend>Arterial phase</legend>
-            <label class="file-slot">Pretreatment CT<input type="file" id="pre_A" accept=".nii,.gz" required></label>
-            <label class="file-slot">Lesion mask<input type="file" id="mask_A" accept=".nii,.gz" required></label>
+            <label class="file-slot">
+              <span id="pre_A-label">Pretreatment CT</span>
+              <span class="file-picker"><span class="file-trigger" aria-hidden="true">Choose file</span><span class="file-name" id="pre_A-name">No file selected</span>
+                <input type="file" id="pre_A" aria-labelledby="pre_A-label" aria-describedby="pre_A-name" accept=".nii,.gz" required>
+              </span>
+            </label>
+            <label class="file-slot">
+              <span id="mask_A-label">Lesion mask</span>
+              <span class="file-picker"><span class="file-trigger" aria-hidden="true">Choose file</span><span class="file-name" id="mask_A-name">No file selected</span>
+                <input type="file" id="mask_A" aria-labelledby="mask_A-label" aria-describedby="mask_A-name" accept=".nii,.gz" required>
+              </span>
+            </label>
           </fieldset>
           <fieldset><legend>Portal venous phase</legend>
-            <label class="file-slot">Pretreatment CT<input type="file" id="pre_V" accept=".nii,.gz" required></label>
-            <label class="file-slot">Lesion mask<input type="file" id="mask_V" accept=".nii,.gz" required></label>
+            <label class="file-slot">
+              <span id="pre_V-label">Pretreatment CT</span>
+              <span class="file-picker"><span class="file-trigger" aria-hidden="true">Choose file</span><span class="file-name" id="pre_V-name">No file selected</span>
+                <input type="file" id="pre_V" aria-labelledby="pre_V-label" aria-describedby="pre_V-name" accept=".nii,.gz" required>
+              </span>
+            </label>
+            <label class="file-slot">
+              <span id="mask_V-label">Lesion mask</span>
+              <span class="file-picker"><span class="file-trigger" aria-hidden="true">Choose file</span><span class="file-name" id="mask_V-name">No file selected</span>
+                <input type="file" id="mask_V" aria-labelledby="mask_V-label" aria-describedby="mask_V-name" accept=".nii,.gz" required>
+              </span>
+            </label>
           </fieldset>
         </div>
         <p class="spec">Registered NIfTI (.nii or .nii.gz) · 256 × 256 × 144 · 1.25 × 1.25 × 1 mm</p>
@@ -90,7 +111,7 @@
       </div>
     </section>
     <section id="clinical" class="work-section" hidden>
-      <div class="section-top"><div><h2>Clinical prognosis</h2><p id="clinical-status" hidden>Survival scoring is unavailable.</p></div></div>
+      <div class="section-top"><div><h2>Individualized treatment selection</h2><p id="clinical-status" hidden>Treatment selection is unavailable.</p></div></div>
       <form id="clinical-form" hidden>
         <div id="clinical-fields"></div>
         <button class="button button-primary" id="score-submit">Compare 36-month RMST</button>

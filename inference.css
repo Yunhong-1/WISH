@@ -22,8 +22,14 @@
 .file-slot,.viewer-controls label,.field-grid label{display:flex;flex-direction:column;gap:6px;font-size:14px}
 .file-slot+.file-slot{margin-top:13px}
 .workspace input,.workspace select,.workspace button{font-family:inherit}
-.file-slot input,.workspace select,.field-grid input{box-sizing:border-box;width:100%;min-width:0;border:1px solid #bac9cb;border-radius:4px;padding:8px;background:#fff;color:var(--ink);font-size:14px}
-.file-slot input::file-selector-button{border:0;background:#e9f2f1;color:var(--teal);font-weight:600;padding:5px 10px;margin-right:10px;border-radius:2px;cursor:pointer}
+.file-picker,.workspace select,.field-grid input{box-sizing:border-box;width:100%;min-width:0;border:1px solid #bac9cb;border-radius:4px;padding:8px;background:#fff;color:var(--ink);font-size:14px}
+.file-picker{position:relative;display:flex;align-items:center;gap:8px;min-height:44px}
+.file-picker input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.file-picker:focus-within{outline:3px solid #388a91;outline-offset:3px}
+.file-picker:has(input:disabled){background:#f7f9f9}
+.file-picker input:disabled{cursor:default}
+.file-trigger{flex:none;background:#e9f2f1;color:var(--teal);font-weight:600;padding:5px 10px;border-radius:2px}
+.file-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .workspace :is(button,select,input,textarea,a):focus-visible{outline:3px solid #388a91;outline-offset:3px}
 .workspace .button{font:600 14px/1.35 var(--sans);cursor:pointer}
 .baseline-note{max-width:720px;margin:0 0 18px;font-size:14px}.baseline-note label{display:block;margin:12px 0 6px}.baseline-note label span{color:var(--muted);font-weight:400}.baseline-note textarea{width:100%;padding:10px;font:inherit;border:1px solid #bac9cb;border-radius:4px;resize:vertical}

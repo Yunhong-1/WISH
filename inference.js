@@ -37,6 +37,13 @@
   const urlAtEntry = new URL(location.href);
   let source = urlAtEntry.searchParams.get("source")==="upload" ? "upload" : "prepared";
   let catalog = [], catalogLoading=Boolean(remote), connecting=true, caseLoadingTimer;
+  function updateFileName(slot) {
+    const file=el(slot).files[0];
+    const saved=source==="upload" && job?.files.includes(slot);
+    const name=file?.name || (saved ? "Saved on server" : "No file selected");
+    el(slot+"-name").textContent=name;
+    el(slot+"-name").title=file?.name || "";
+  }
   function preset() {
     const id=el("prepared-case").value;
     return config?.prepared_cases?.find(item=>item.id===id) || catalog.find(item=>item.id===id);
@@ -421,17 +428,14 @@
     for (const slot of slots) {
       el(slot).disabled=source!=="upload" || !editable || uploading;
       el(slot).required=source==="upload" && !job?.files.includes(slot);
-      const existing=el(slot).parentElement.querySelector("small");
-      if (existing) existing.remove();
-      if (source==="upload" && editable && job?.files.includes(slot)) {
-        const hint=document.createElement("small"); hint.textContent="Saved on server"; el(slot).after(hint);
-      }
+      updateFileName(slot);
     }
     runAddress();
     el("new-case").hidden=!job || uploading || busy.includes(stage) || loadingReview;
     el("retry").hidden=!["waiting_model","interrupted"].includes(stage);
     el("retry").disabled=uploading;
     el("viewer").hidden=!showReview;
+    el("treatment-next").hidden=showReview;
     for (const name of ["review","clinical","workflow-steps"]) el(name).hidden=!showReview;
     el("clinical-form").hidden=!showReview;
     if (!hasImages) {
@@ -451,7 +455,7 @@
     const messages={
       queued:"Queued. Generation usually takes several minutes once it starts.", preparing_masks:"Preparing lesion masks…",
       generating:"Generating virtual CT. This usually takes several minutes.", postprocessing:"Enhancing CT detail…",
-      images_ready:"Virtual CT ready.", scoring:"Estimating survival…", complete:"Prognosis complete."
+      images_ready:"Virtual CT ready.", scoring:"Estimating survival…", complete:"Treatment comparison ready."
     };
     const displayedStage=loadingReview ? "generating" : stage;
     notice("job-feedback",displayedStage==="awaiting_prognosis" ? "" :
@@ -503,6 +507,7 @@
     render(await api("jobs/"+job.id+"/start",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify(settings)}));
   }
+  for (const slot of slots) el(slot).addEventListener("change",()=>updateFileName(slot));
   el("upload-form").addEventListener("submit",async event=>{
     event.preventDefault(); if (uploading) return;
     const settings={baseline_note:el("baseline-note").value.trim(), reference_arm:el("reference-arm").value};
