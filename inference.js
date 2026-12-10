@@ -34,6 +34,29 @@
   let previewCase, sliceTimer, slicePointer, pendingSlice, frameShown, loadingSlice=false;
   const sliceCache=new Map();
   let slicePreload, sliceReviewReady=false, scrollToSliceReview=false;
+  let fileTransfer, submittingClinical=false;
+  let progressKey, progressStarted, progressTimer;
+  const generationProgress={
+    queued:"Waiting for the GPU…",
+    preparing_masks:"Preparing lesion masks…",
+    postprocessing:"Preparing CT images…"
+  };
+  const gpuProgress={
+    sending:"Sending CT inputs to the GPU server…",
+    running:"Generating virtual CT…",
+    receiving:"Receiving virtual CT from the GPU server…"
+  };
+  const clinicalProgress={
+    queued:"Waiting to compare treatment options…",
+    preparing:"Preparing images for treatment comparison…",
+    sending:"Sending images for treatment comparison…",
+    running:"Preparing images for treatment comparison…",
+    receiving:"Receiving images for treatment comparison…",
+    score_sending:"Sending images for RMST calculation…",
+    score_running:"Calculating survival curves and RMST…",
+    score_receiving:"Receiving treatment comparison results…",
+    scoring:"Calculating survival curves and RMST…"
+  };
   const urlAtEntry = new URL(location.href);
   let source = urlAtEntry.searchParams.get("source")==="upload" ? "upload" : "prepared";
   let catalog = [], catalogLoading=Boolean(remote), connecting=true, caseLoadingTimer;
@@ -65,14 +88,16 @@
   }
   function sourceView(editable) {
     const prepared=source==="prepared", item=prepared ? preset() : null;
+    const locked=uploading || busy.includes(job?.stage) ||
+      (reviewable.includes(job?.stage) && !sliceReviewReady);
     el("upload-form").classList.toggle("prepared-layout",prepared);
     el("prepared-panel").hidden=!prepared;
     el("upload-panel").hidden=prepared;
     for (const radio of document.querySelectorAll("input[name=source]")) {
       radio.checked=radio.value===source;
-      radio.disabled=uploading;
+      radio.disabled=locked;
     }
-    el("prepared-case").disabled=!prepared || uploading;
+    el("prepared-case").disabled=!prepared || locked;
     el("baseline-preview").hidden=!item;
     const cached=remote && item && catalog.find(entry=>entry.id===item.id)?.preview;
     if(cached) {
@@ -116,6 +141,73 @@
   }
   function notice(id, text, error=false) {
     const node=el(id); node.textContent=text; node.hidden=!text; node.classList.toggle("error",error);
+  }
+  function updateWorkflow(showReview) {
+    const node=el("workflow-progress"), status=el("progress-status"), bar=el("progress-bar");
+    const stage=job?.stage, phase=job?.work_phase;
+    let message, value, duration;
+    if (reviewable.includes(stage)) {
+      if (!showReview) {
+        message="Loading CT slices…";
+        if (sliceCache.size) value=100*sliceCache.size/sliceCount;
+      } else if (submittingClinical) {
+        message="Submitting clinical variables…";
+      } else if (stage==="scoring") {
+        message=clinicalProgress[phase] || clinicalProgress.preparing;
+        if (phase==="running") duration=420;
+        if (phase==="scoring" || phase==="score_running") duration=75;
+      } else if (stage==="complete" && job.result) {
+        message="Treatment comparison ready.";
+        value=100;
+      } else if (phase==="failed" || stage==="awaiting_prognosis") {
+        message="Treatment comparison can be retried.";
+        value=null;
+      } else {
+        message="CT ready. Review the clinical variables to continue.";
+        value=100;
+      }
+    } else if (stage==="generating") {
+      message=gpuProgress[phase] || gpuProgress.running;
+      if (!phase || phase==="running") duration=420;
+    } else if (generationProgress[stage]) {
+      message=generationProgress[stage];
+    } else if (uploading) {
+      if (fileTransfer) {
+        const {done,total}=fileTransfer;
+        value=100*done/total;
+        message="Uploading and validating CT inputs ("+done+" of "+total+")…";
+      } else {
+        message=job ? "Submitting the case for CT generation…" : "Preparing the case…";
+      }
+    }
+    node.hidden=!message;
+    bar.hidden=value===null;
+    const key=message && [job?.id,stage,phase,message].join("/");
+    if (progressKey!==key) {
+      progressKey=key;
+      progressStarted=performance.now();
+      clearInterval(progressTimer);
+      progressTimer=null;
+    }
+    if (!message) return;
+    const destination=el(showReview ? "clinical-progress" : "imaging-progress");
+    if (node.parentElement!==destination) destination.append(node);
+    if (status.textContent!==message) {
+      status.textContent=message;
+      bar.setAttribute("aria-valuetext",message);
+    }
+    if (duration) {
+      const draw=()=>{
+        const seconds=(performance.now()-progressStarted)/1000;
+        bar.value=89*(1-Math.exp(-seconds/duration*3));
+      };
+      draw();
+      if (progressTimer===null) progressTimer=setInterval(draw,500);
+    } else if (typeof value==="number") {
+      bar.value=value;
+    } else {
+      bar.removeAttribute("value");
+    }
   }
   async function api(url, options={}) {
     if(remote) return remote.api(url,options);
@@ -259,6 +351,7 @@
         preload.scheduled.delete(pack.name);
         if (frames) {
           frames.forEach((slice,index)=>rememberSlice(id,pack.first+index,slice));
+          if (!sliceReviewReady) updateWorkflow(false);
           const z=Number(el("slice").value)-1;
           if (slicePointer===undefined && z>=pack.first && z<=pack.last && matchesSlice({id,z}) && frameShown!==id+"/"+z) {
             pendingSlice=null;
@@ -330,6 +423,10 @@
     if (!remote || cached) {
       pendingSlice=null;
       showSlice(id,z,cached);
+      if (!remote && !sliceReviewReady) {
+        const images=Array.from(el("phase-panels").querySelectorAll("img[src]"));
+        Promise.allSettled(images.map(img=>img.decode())).then(()=>revealSliceReview(id));
+      }
       return;
     }
     pendingSlice={id,z};
@@ -413,7 +510,7 @@
       resetSlicePreload();
       el("phase-panels").setAttribute("aria-busy","false");
     }
-    const loadingReview=hasImages && remote && !sliceReviewReady;
+    const loadingReview=hasImages && !sliceReviewReady;
     const showReview=hasImages && !loadingReview;
     const editable=!job || ["input","waiting_model","interrupted"].includes(stage);
     if (job) source=job.source==="prepared" ? "prepared" : "upload";
@@ -452,19 +549,13 @@
     el("score-submit").disabled=stage==="scoring";
     el("score-submit").textContent=config?.prognosis ? "Compare 36-month RMST" : "Save baseline variables";
     for (const input of el("clinical-fields").querySelectorAll("input,select")) input.disabled=stage==="scoring";
-    const messages={
-      queued:"Queued. Generation usually takes several minutes once it starts.", preparing_masks:"Preparing lesion masks…",
-      generating:"Generating virtual CT. This usually takes several minutes.", postprocessing:"Enhancing CT detail…",
-      images_ready:"Virtual CT ready.", scoring:"Estimating survival…", complete:"Treatment comparison ready."
-    };
-    const displayedStage=loadingReview ? "generating" : stage;
-    notice("job-feedback",displayedStage==="awaiting_prognosis" ? "" :
-      (!loadingReview && job?.message) || messages[displayedStage] || "",stage==="interrupted");
-    const scoreMessage=stage==="scoring" ? job.message || messages.scoring :
-      (stage==="awaiting_prognosis" || (stage==="images_ready" && job.clinical) ? job.message : "");
+    const blocked=["waiting_model","interrupted"].includes(stage);
+    notice("job-feedback",blocked ? job?.message : "",stage==="interrupted");
+    const scoreMessage=stage==="awaiting_prognosis" || (stage==="images_ready" && job.clinical) ? job.message : "";
     notice("score-feedback",scoreMessage,Boolean(scoreMessage && stage==="images_ready"));
     el("clinical-status").hidden=Boolean(config?.prognosis);
     resultView(job?.result);
+    updateWorkflow(showReview);
     if (stage==="complete" && previous?.stage==="scoring") el("result").scrollIntoView({block:"nearest"});
     const active=showReview ? (["awaiting_prognosis","complete","scoring"].includes(stage)?"#clinical":"#review") : "#imaging";
     for (const link of document.querySelectorAll(".steps a")) {
@@ -476,7 +567,6 @@
       if (item) el("slice").value=item.preview_slice;
       scrollToSliceReview=previous?.id===job.id;
       refreshSlices();
-      if (!loadingReview && scrollToSliceReview) el("review").scrollIntoView({block:"start"});
     }
     if (busy.includes(stage)) schedule(job.id);
   }
@@ -495,15 +585,19 @@
   async function upload(settings) {
     const files=source==="upload" ? slots.map(slot=>[slot,el(slot).files[0]]).filter(([,f])=>f) : [];
     if (files.some(([,f])=>f.size===0 || f.size>96*1024*1024)) throw Error("Each NIfTI must be nonempty and at most 96 MiB.");
+    if (files.length) fileTransfer={done:0,total:files.length};
+    updateWorkflow(false);
     if (!job) {
       const draft=source==="prepared" ? "jobs?prepared_case="+encodeURIComponent(el("prepared-case").value) : "jobs";
       render(await api(draft,{method:"POST"}));
     }
     for (const [slot,file] of files) {
-      notice("job-feedback","Uploading and validating "+slot.replace("pre","CT").replace("mask","mask")+"…");
       const state=await api("jobs/"+job.id+"/files/"+slot,{method:"PUT",body:file});
+      fileTransfer.done++;
       el(slot).value=""; render(state);
     }
+    fileTransfer=null;
+    updateWorkflow(false);
     render(await api("jobs/"+job.id+"/start",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify(settings)}));
   }
@@ -514,7 +608,7 @@
     uploading=true; render(job);
     let error;
     try {await upload(settings);} catch(e) {error=e.message;}
-    finally {uploading=false;render(job);if(error) notice("job-feedback",error,true);}
+    finally {fileTransfer=null;uploading=false;render(job);if(error) notice("job-feedback",error,true);}
   });
   el("new-case").addEventListener("click",()=>{
     const item=job?.prepared_case, note=job?.resubmit_description ?? el("baseline-note").value;
@@ -566,10 +660,20 @@
   el("clinical-form").addEventListener("input",()=>{resultView(null);notice("score-feedback","");});
   el("clinical-form").addEventListener("submit",async event=>{
     event.preventDefault(); el("score-submit").disabled=true; notice("score-feedback","");
+    submittingClinical=true;
+    updateWorkflow(true);
     const values=Object.fromEntries(new FormData(el("clinical-form")));
     try {
-      render(await api("jobs/"+job.id+"/prognosis",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)}));
-    } catch(e){notice("score-feedback",e.message,true);el("score-submit").disabled=false;}
+      const id=job.id;
+      const next=await api("jobs/"+id+"/prognosis",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});
+      submittingClinical=false;
+      if(job?.id===id) render(next);
+    } catch(e){
+      submittingClinical=false;
+      updateWorkflow(true);
+      notice("score-feedback",e.message,true);
+      el("score-submit").disabled=false;
+    }
   });
   async function init() {
     fillCases(Array.from({length:15},(_,i)=>"case"+String(i+1).padStart(2,"0")));
@@ -579,7 +683,7 @@
       el("baseline-"+p).addEventListener("error",updateCaseLoading);
     }
     if(remote) {
-      fetch("assets/prepared-cases.json",{credentials:"same-origin"}).then(r=>r.json()).then(items=>{
+      fetch("assets/prepared-cases.json?v=20261211c",{credentials:"same-origin"}).then(r=>r.json()).then(items=>{
         catalog=items;
         if(!job && source==="prepared" && preset() && !el("baseline-note").value)
           el("baseline-note").value=preset().treatment_description;

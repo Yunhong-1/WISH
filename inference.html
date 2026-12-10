@@ -5,9 +5,9 @@
   <meta name="color-scheme" content="light">
   <title>Online inference · WISH</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="assets/prepared-cases.json" as="fetch" crossorigin>
-  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="inference.css?v=20261210j">
-  <script src="survival-curve.js" defer></script><script src="public-session.js" defer></script><script src="reviewer-transfer.js?v=20261210g" defer></script><script src="inference.js?v=20261210j" defer></script>
+  <link rel="preload" href="assets/prepared-cases.json?v=20261211c" as="fetch" crossorigin>
+  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="inference.css?v=20261211a">
+  <script src="survival-curve.js" defer></script><script src="public-session.js" defer></script><script src="reviewer-transfer.js?v=20261210g" defer></script><script src="inference.js?v=20261211c" defer></script>
 </head>
 <body class="workspace">
   <a class="skip-link" href="#workflow">Skip to inference</a>
@@ -88,6 +88,12 @@
         <div class="action-row"><button class="button button-primary" id="upload-submit" disabled>Generate virtual CT</button><span id="case-loading" class="micro" role="status" hidden></span></div>
         </div></div>
       </form>
+      <div id="imaging-progress">
+        <div id="workflow-progress" class="workflow-progress" hidden>
+          <span id="progress-status" role="status"></span>
+          <progress id="progress-bar" max="100" value="0" aria-label="Progress for the current stage"></progress>
+        </div>
+      </div>
       <div id="job-feedback" class="notice" role="status" aria-live="polite" hidden></div>
       <button id="retry" class="button button-secondary" type="button" hidden>Retry processing</button>
     </section>
@@ -116,6 +122,7 @@
         <div id="clinical-fields"></div>
         <button class="button button-primary" id="score-submit">Compare 36-month RMST</button>
       </form>
+      <div id="clinical-progress"></div>
       <p class="notice" id="score-feedback" role="status" hidden></p>
       <div id="result" hidden>
         <section class="survival-panel" id="survival-panel">
