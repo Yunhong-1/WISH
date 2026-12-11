@@ -231,7 +231,16 @@
       legend.textContent=title; grid.className="field-grid";
       for (const key of keys) {
         const label=document.createElement("label"), caption=document.createElement("span");
-        caption.textContent=labels[key]; label.append(caption);
+        const fieldName=labels[key].match(/^(.*) (\([^()]+\))(.*)$/);
+        if (fieldName) {
+          const abbreviation=document.createElement("span");
+          abbreviation.className="field-abbreviation";
+          abbreviation.textContent=fieldName[2];
+          caption.append(fieldName[1]+" ",abbreviation,fieldName[3]);
+        } else {
+          caption.textContent=labels[key];
+        }
+        label.append(caption);
         const choices=schema.categorical[key];
         const input=document.createElement(choices ? "select" : "input");
         if (choices) {
@@ -243,7 +252,9 @@
           input.type="number"; input.step="any";
           const rawUnit=schema.continuous[key], displayUnit=units[rawUnit] ?? rawUnit;
           if (displayUnit) {
-            const unit=document.createElement("small"); unit.textContent=" ("+displayUnit+")"; caption.append(unit);
+            const unit=document.createElement("small");
+            unit.textContent="("+displayUnit+")";
+            caption.append(" ",unit);
           }
         }
         input.name=key; input.required=true; label.append(input); grid.append(label);
