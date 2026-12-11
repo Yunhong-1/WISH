@@ -148,12 +148,16 @@
   function notice(id, text, error=false) {
     const node=el(id); node.textContent=text; node.hidden=!text; node.classList.toggle("error",error);
   }
+  function clinicalReady(showReview) {
+    return showReview || Boolean(job?.clinical || job?.result);
+  }
   function updateWorkflow(showReview) {
     const node=el("workflow-progress"), status=el("progress-status"), bar=el("progress-bar");
     const stage=job?.stage, phase=job?.work_phase;
+    const showClinical=reviewable.includes(stage) && clinicalReady(showReview);
     let message, value, duration;
     if (reviewable.includes(stage)) {
-      if (!showReview) {
+      if (!showClinical) {
         message="Loading CT slices…";
         if (sliceCache.size) value=100*sliceCache.size/sliceCount;
       } else if (submittingClinical) {
@@ -196,7 +200,7 @@
       progressTimer=null;
     }
     if (!message) return;
-    const destination=el(showReview ? "clinical-progress" : "imaging-progress");
+    const destination=el(showClinical ? "clinical-progress" : "imaging-progress");
     if (node.parentElement!==destination) destination.append(node);
     if (status.textContent!==message) {
       status.textContent=message;
@@ -536,6 +540,7 @@
     }
     const loadingReview=hasImages && !sliceReviewReady;
     const showReview=hasImages && !loadingReview;
+    const showClinical=hasImages && clinicalReady(showReview);
     const editable=!job || ["input","waiting_model","interrupted"].includes(stage);
     if (job) source=job.source==="prepared" ? "prepared" : "upload";
     if (job?.prepared_case) el("prepared-case").value=job.prepared_case;
@@ -556,9 +561,11 @@
     el("retry").hidden=!["waiting_model","interrupted"].includes(stage);
     el("retry").disabled=uploading;
     el("viewer").hidden=!showReview;
-    el("treatment-next").hidden=showReview;
-    for (const name of ["review","clinical","workflow-steps"]) el(name).hidden=!showReview;
-    el("clinical-form").hidden=!showReview;
+    el("review").hidden=!showReview;
+    el("treatment-next").hidden=showClinical;
+    el("workflow-steps").hidden=!showClinical;
+    el("clinical").hidden=!showClinical;
+    el("clinical-form").hidden=!showClinical;
     if (!hasImages) {
       for (const img of el("phase-panels").querySelectorAll("img[src]")) img.removeAttribute("src");
       for (const link of el("phase-panels").querySelectorAll("a[href]")) link.removeAttribute("href");
@@ -581,7 +588,7 @@
     resultView(job?.result);
     updateWorkflow(showReview);
     if (stage==="complete" && previous?.stage==="scoring") el("result").scrollIntoView({block:"nearest"});
-    const active=showReview ? (["awaiting_prognosis","complete","scoring"].includes(stage)?"#clinical":"#review") : "#imaging";
+    const active=showClinical && ["awaiting_prognosis","complete","scoring"].includes(stage) ? "#clinical" : showReview ? "#review" : "#imaging";
     for (const link of document.querySelectorAll(".steps a")) {
       if (link.hash===active) link.setAttribute("aria-current","step"); else link.removeAttribute("aria-current");
     }
