@@ -75,16 +75,16 @@
         <div class="upload-spec">
           <p class="spec">Registered NIfTI (.nii or .nii.gz) · 256 × 256 × 144 · 1.25 × 1.25 × 1 mm</p>
           <details class="upload-help">
-            <summary aria-label="How to prepare CT and lesion masks">?</summary>
+            <summary aria-label="How to prepare and upload CT scans and lesion masks">?</summary>
             <div class="upload-help-content">
-              <h3>How to prepare CT and lesion masks</h3>
+              <h3>How to prepare and upload CT scans and lesion masks</h3>
               <ol>
-                <li><strong>Collect four files.</strong> Use de-identified pretreatment arterial and portal venous CT from the same patient. Prepare one lesion mask for each phase. Each mask should contain background (0) and lesion (1).</li>
-                <li><strong>Prepare each CT and mask pair.</strong> Keep CT intensities in Hounsfield units (HU). Use the WISH script to orient to RAS, resample to 1 mm isotropic voxels, and crop or pad to 320 × 320 × 144. Center the axial coverage on the lesion.</li>
-                <li><strong>Register to pretreatment arterial CT.</strong> Use the arterial CT as the fixed image. Register the portal venous CT using DEEDS and apply the same transform to its mask.</li>
-                <li><strong>Export and check the final files.</strong> Export all four volumes on the same axis-aligned 256 × 256 × 144 grid at 1.25 × 1.25 × 1 mm, with matching orientation and origin. WISH uses linear interpolation for CT, nearest-neighbour interpolation for masks, and clips CT to −120 to 230 HU. Check that both masks still cover the lesion. Save each volume as .nii or .nii.gz.</li>
+                <li><strong>Convert DICOM to NIfTI.</strong> Select the pretreatment arterial and portal venous CT series from the same patient. Remove identifiers from the DICOM metadata and any identifiers visible in the images. Convert each phase to a separate 3D NIfTI file, preserving its voxel spacing, orientation, and origin.</li>
+                <li><strong>Segment the target lesions.</strong> On each phase, contour all measurable intrahepatic target lesions and combine them into one 3D binary mask for that phase. Use <code>0</code> for background and <code>1</code> for lesions. Each mask must align with its corresponding CT and contain lesion voxels.</li>
+                <li><strong>Resample, crop, and pad.</strong> Resample each CT and mask pair to <strong>1 × 1 × 1 mm</strong> voxel spacing, then crop or pad to <strong>320 × 320 × 144</strong> voxels. Apply centre cropping in the axial plane and centre the craniocaudal crop window on the mean position of the lesion-containing slices. Apply identical cropping and padding to each CT and its corresponding mask. Use linear interpolation for CT and nearest-neighbour interpolation for masks.</li>
+                <li><strong>Register and export.</strong> Use the pretreatment arterial CT as the fixed image. Register the portal venous CT to the arterial CT and apply the same spatial transformation to its mask. Resample all four volumes to a common axis-aligned <strong>256 × 256 × 144</strong> grid with <strong>1.25 × 1.25 × 1 mm</strong> voxel spacing and matching orientation and origin. Clip CT intensities to <strong>−120 to 230 HU</strong> and check the mask overlays for alignment.</li>
+                <li><strong>Upload four files.</strong> Upload the arterial CT, arterial mask, portal venous CT, and portal venous mask in their corresponding fields. Each file must contain a single 3D NIfTI volume (<code>.nii</code> or <code>.nii.gz</code>) and be at most <strong>96 MiB</strong> both as uploaded and after decompression. Generation can start once all four files pass the format, dimensions, voxel spacing, spatial alignment, and mask checks.</li>
               </ol>
-              <p><a href="https://github.com/Yunhong-1/WISH/blob/main/preprocessing/image_preprocessing.py">WISH image preprocessing script</a></p>
             </div>
           </details>
         </div>
