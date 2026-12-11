@@ -6,7 +6,7 @@
   <title>Online inference · WISH</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/prepared-cases.json?v=20261211c" as="fetch" crossorigin>
-  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="inference.css?v=20261211e">
+  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="inference.css?v=20261211f">
   <script src="survival-curve.js" defer></script><script src="public-session.js" defer></script><script src="reviewer-transfer.js?v=20261210g" defer></script><script src="inference.js?v=20261211e" defer></script>
 </head>
 <body class="workspace">
@@ -72,7 +72,22 @@
             </label>
           </fieldset>
         </div>
-        <p class="spec">Registered NIfTI (.nii or .nii.gz) · 256 × 256 × 144 · 1.25 × 1.25 × 1 mm</p>
+        <div class="upload-spec">
+          <p class="spec">Registered NIfTI (.nii or .nii.gz) · 256 × 256 × 144 · 1.25 × 1.25 × 1 mm</p>
+          <details class="upload-help">
+            <summary aria-label="How to prepare CT and lesion masks">?</summary>
+            <div class="upload-help-content">
+              <h3>How to prepare CT and lesion masks</h3>
+              <ol>
+                <li><strong>Collect four files.</strong> Use de-identified pretreatment arterial and portal venous CT from the same patient. Prepare one lesion mask for each phase. Each mask should contain background (0) and lesion (1).</li>
+                <li><strong>Prepare each CT and mask pair.</strong> Keep CT intensities in Hounsfield units (HU). Use the WISH script to orient to RAS, resample to 1 mm isotropic voxels, and crop or pad to 320 × 320 × 144. Center the axial coverage on the lesion.</li>
+                <li><strong>Register to pretreatment arterial CT.</strong> Use the arterial CT as the fixed image. Register the portal venous CT using DEEDS and apply the same transform to its mask.</li>
+                <li><strong>Export and check the final files.</strong> Export all four volumes on the same axis-aligned 256 × 256 × 144 grid at 1.25 × 1.25 × 1 mm, with matching orientation and origin. WISH uses linear interpolation for CT, nearest-neighbour interpolation for masks, and clips CT to −120 to 230 HU. Check that both masks still cover the lesion. Save each volume as .nii or .nii.gz.</li>
+              </ol>
+              <p><a href="https://github.com/Yunhong-1/WISH/blob/main/preprocessing/image_preprocessing.py">WISH image preprocessing script</a></p>
+            </div>
+          </details>
+        </div>
         </div>
         <div class="condition-panel">
         <div id="regimen-panel" class="regimen-field">
