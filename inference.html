@@ -6,8 +6,8 @@
   <title>Online inference · WISH</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/prepared-cases.json?v=20261211c" as="fetch" crossorigin>
-  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="inference.css?v=20261211a">
-  <script src="survival-curve.js" defer></script><script src="public-session.js" defer></script><script src="reviewer-transfer.js?v=20261210g" defer></script><script src="inference.js?v=20261211c" defer></script>
+  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="inference.css?v=20261211d">
+  <script src="survival-curve.js" defer></script><script src="public-session.js" defer></script><script src="reviewer-transfer.js?v=20261210g" defer></script><script src="inference.js?v=20261211d" defer></script>
 </head>
 <body class="workspace">
   <a class="skip-link" href="#workflow">Skip to inference</a>
@@ -76,7 +76,7 @@
         </div>
         <div class="condition-panel">
         <div id="regimen-panel" class="regimen-field">
-          <label for="reference-arm">Regimen for the original lesion masks</label>
+          <label for="reference-arm">Planned initial treatment regimen</label>
           <select id="reference-arm" required>
             <option value="">Select a regimen…</option><option value="TACE">TACE alone</option><option value="TACE_ICI">TACE plus ICIs and antiangiogenic agents</option>
           </select>
@@ -132,10 +132,11 @@
         </section>
         <section class="rmst-panel"><h3>36-month RMST</h3>
           <table><thead><tr><th scope="col">Treatment</th><th scope="col">Months</th></tr></thead>
-            <tbody><tr><th scope="row">TACE alone</th><td id="rmst-tace"></td></tr>
-            <tr><th scope="row">TACE plus ICIs and antiangiogenic agents</th><td id="rmst-combo"></td></tr>
-            <tr id="delta"><th scope="row">Alternative − received</th><td id="rmst-delta"></td></tr></tbody>
+            <tbody><tr><th scope="row" id="rmst-tace-treatment">TACE alone</th><td id="rmst-tace"></td></tr>
+            <tr><th scope="row" id="rmst-combo-treatment">TACE plus ICIs and antiangiogenic agents</th><td id="rmst-combo"></td></tr>
+            <tr id="delta"><th scope="row" id="rmst-delta-label">Alternative − received</th><td id="rmst-delta"></td></tr></tbody>
           </table>
+          <p class="rmst-recommendation"><strong>WISH Treatment recommendation:</strong> <span id="recommended-treatment"></span></p>
           <p id="support-note" hidden>This case includes inputs outside the calibration range.</p>
         </section>
       </div>

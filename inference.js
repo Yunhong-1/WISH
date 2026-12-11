@@ -8,14 +8,20 @@
   const sliceCount=144;
   const reviewable = ["images_ready", "awaiting_prognosis", "scoring", "complete"];
   const labels = {
-    age:"Age", tbil:"Total bilirubin", sodium:"Sodium", alt:"ALT", ast:"AST", ggt:"GGT", alp:"ALP",
-    albumin:"Albumin", bun:"BUN", creatinine:"Creatinine", pt:"PT",
-    inr:"INR", hs_crp:"hs-CRP", haemoglobin:"Haemoglobin", platelets:"Platelet count", nlr:"NLR",
-    monocytes:"Monocyte count", afp:"AFP", cea:"CEA", ca19_9:"CA19-9", sex:"Sex", ecog:"ECOG PS",
-    aetiology:"Aetiology", bclc:"BCLC stage", pvtt:"Portal vein tumour thrombus", ascites:"Ascites", child_pugh:"Child–Pugh class"
+    age:"Age", tbil:"Total bilirubin", sodium:"Sodium",
+    alt:"Alanine aminotransferase (ALT)", ast:"Aspartate aminotransferase (AST)",
+    ggt:"Gamma-glutamyl transferase (GGT)", alp:"Alkaline phosphatase (ALP)",
+    albumin:"Albumin", bun:"Blood urea nitrogen (BUN)", creatinine:"Creatinine", pt:"Prothrombin time (PT)",
+    inr:"International normalized ratio (INR)", hs_crp:"High-sensitivity C-reactive protein (hs-CRP)",
+    haemoglobin:"Haemoglobin", platelets:"Platelet count", nlr:"Neutrophil-to-lymphocyte ratio (NLR)",
+    monocytes:"Monocyte count", afp:"Alpha-fetoprotein (AFP)", cea:"Carcinoembryonic antigen (CEA)",
+    ca19_9:"Carbohydrate antigen 19-9 (CA19-9)", sex:"Sex",
+    ecog:"Eastern Cooperative Oncology Group performance status (ECOG PS)",
+    aetiology:"Aetiology", bclc:"Barcelona Clinic Liver Cancer (BCLC) stage",
+    pvtt:"Portal vein tumour thrombus", ascites:"Ascites", child_pugh:"Child–Pugh class"
   };
   const groups = [
-    ["Patient and tumour characteristics", ["age","sex","ecog","aetiology","bclc","pvtt","ascites","child_pugh"]],
+    ["Patient characteristics", ["age","sex","ecog","aetiology","bclc","pvtt","ascites","child_pugh"]],
     ["Laboratory measurements", ["tbil","sodium","alt","ast","ggt","alp","albumin","bun","creatinine","pt","inr","hs_crp","haemoglobin","platelets","nlr","monocytes","afp","cea","ca19_9"]]
   ];
   const units = {"umol/L":"µmol l⁻¹","mmol/L":"mmol l⁻¹","U/L":"U l⁻¹","g/L":"g l⁻¹","mg/L":"mg l⁻¹",
@@ -23,7 +29,7 @@
   const categories = {
     sex:{female:"Female",male:"Male"},
     ecog:{"0":"0 · Unrestricted activity","1":"1 · Ambulatory, able to perform light work"},
-    aetiology:{hbv:"HBV infection",other:"Other aetiology"},
+    aetiology:{hbv:"Hepatitis B virus (HBV) infection",other:"Other aetiology"},
     bclc:{a:"A (early)",b:"B (intermediate)",c:"C (advanced)"},
     pvtt:{absent:"Absent","vp1-2":"Vp1–2"},
     ascites:{absent:"Absent",mild:"Mild","moderate-to-severe":"Moderate-to-severe"},
@@ -479,11 +485,18 @@
     if (result.survival_curves) drawSurvival();
     const a=result.rmst_months.TACE, b=result.rmst_months.TACE_ICI;
     el("rmst-tace").textContent=a.toFixed(2); el("rmst-combo").textContent=b.toFixed(2);
+    const referenceRole=job.source==="prepared" ? "Received" : "Planned";
+    for (const [arm, id] of [["TACE", "rmst-tace-treatment"], ["TACE_ICI", "rmst-combo-treatment"]]) {
+      const role=arm===job.reference_arm ? referenceRole : "Alternative";
+      el(id).textContent=Object.hasOwn(arms, job.reference_arm) ? role+": "+arms[arm] : arms[arm];
+    }
     const delta=result.delta_alternative_minus_received;
     el("delta").hidden=!Number.isFinite(delta);
     if (Number.isFinite(delta)) {
+      el("rmst-delta-label").textContent="Alternative − "+referenceRole.toLowerCase();
       el("rmst-delta").textContent=signedMonths(delta);
     }
+    el("recommended-treatment").textContent=a===b ? "No preference (equal RMST)" : arms[b>a ? "TACE_ICI" : "TACE"];
     el("support-note").hidden=!result.outside_calibration;
   }
   function schedule(id, delay=1800) {
