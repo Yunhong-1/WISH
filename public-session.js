@@ -1,8 +1,20 @@
 (() => {
   const manifestURL = "https://huggingface.co/buckets/YunHong123/wish-public-entry/resolve/session.json";
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  async function fetchRegistration(url, options={}) {
+    for (let attempt=0; ; attempt++) {
+      try {
+        const response=await fetch(url,{cache:"no-store",referrerPolicy:"no-referrer",...options,
+          signal:AbortSignal.timeout(8000)});
+        if (![408,429,500,502,503,504].includes(response.status) || attempt===2) return response;
+      } catch (error) {
+        if (attempt===2) throw error;
+      }
+      await pause(500*(attempt+1));
+    }
+  }
   async function register() {
-    const response = await fetch(manifestURL+"?t="+Date.now(), {cache:"no-store",referrerPolicy:"no-referrer"});
+    const response = await fetchRegistration(manifestURL+"?t="+Date.now());
     if (!response.ok) throw Error("Cannot connect to the inference service. Please refresh and try again.");
     const manifest = await response.json();
     for (const name of ["request","reply"]) {
@@ -15,14 +27,13 @@
     const raw = await crypto.subtle.exportKey("raw",keys.publicKey);
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",raw));
     const id = Array.from(digest,n=>n.toString(16).padStart(2,"0")).join("");
-    const options = {cache:"no-store",referrerPolicy:"no-referrer"};
     for(let attempt=0;attempt<24;attempt++) {
       if(attempt%3===0) {
-        const put=await fetch(manifest.request,{...options,method:"PUT",body:raw});
+        const put=await fetchRegistration(manifest.request,{method:"PUT",body:raw});
         if(!put.ok) throw Error("Cannot open an inference session. Please refresh and try again.");
       }
       await pause(1500+Math.random()*1300);
-      const r=await fetch(manifest.reply,options);
+      const r=await fetchRegistration(manifest.reply);
       if(r.status===404) continue;
       if(!r.ok) throw Error("The inference service is unavailable.");
       const reply=await r.json(), record=reply.sessions[id];
