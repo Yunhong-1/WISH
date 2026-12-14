@@ -35,16 +35,17 @@
     const bytes = new Uint8Array(await response.arrayBuffer());
     return crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(0,12),additionalData:utf.encode(name)},await key,bytes.subarray(12));
   }
-  async function fetchObject(url, options={}, missing=false) {
-    for(let attempt=0; attempt<4; attempt++) {
+  async function fetchObject(url, options={}, missing=false, diagnostic=false) {
+    const attempts=diagnostic ? 1 : 4;
+    for(let attempt=0; attempt<attempts; attempt++) {
       try {
-        const r = await fetch(allowed(url),{cache:"no-store",referrerPolicy:"no-referrer",...options,signal:AbortSignal.timeout(150000)});
+        const r = await fetch(allowed(url),{cache:"no-store",referrerPolicy:"no-referrer",...options,signal:AbortSignal.timeout(diagnostic ? 3000 : 150000)});
         if (missing && r.status===404) return null;
         if (r.ok) return r;
         if (r.status===403) throw new RangeError("Review invitation expired or access denied.");
         throw Error("Transfer failed (HTTP "+r.status+").");
       } catch (e) {
-        if (e instanceof RangeError || attempt===3) throw e;
+        if (e instanceof RangeError || attempt===attempts-1) throw e;
         await pause(900*(attempt+1));
       }
     }
@@ -72,15 +73,16 @@
       const padded=new Uint8Array(urls.requestBytes).fill(32);
       padded.set(payload);payload=padded;
     }
-    await fetchObject(urls.request,{method:"PUT",body:await seal("request",payload)});
-    const deadline=Date.now()+300000;
+    const diagnostic=message.op==="diagnostic";
+    await fetchObject(urls.request,{method:"PUT",body:await seal("request",payload)},false,diagnostic);
+    const deadline=Date.now()+(diagnostic ? 2200 : 300000);
     while(Date.now()<deadline) {
       await pause(1200);
-      const r=await fetchObject(urls.reply,{},true);
+      const r=await fetchObject(urls.reply,{},true,diagnostic);
       if (!r) continue;
       const reply=JSON.parse(decode.decode(await open("reply",r)));
       if (reply.rid!==message.rid) continue;
-      if (reply.error) throw Error(reply.error);
+      if (reply.error) throw Object.assign(Error(reply.error),{inputError:reply.input_error===true});
       if(message.op==="download") {
         const bytes=await open("volume",await fetchObject(urls.volume));
         if(await hash(bytes)!==reply.value.sha256) throw Error("Volume verification failed.");
@@ -88,6 +90,7 @@
       }
       return reply.value;
     }
+    if (diagnostic) return;
     throw Error("The workstation did not respond. Check the connection and retry.");
   }
   function command(message,file) {
@@ -96,6 +99,15 @@
       : perform(message,file));
     tail=run.catch(()=>{});
     return run;
+  }
+  function diagnostic(event,job) {
+    // Diagnostic requests must wait for the active operation's reply.
+    const run=tail.then(()=>{
+      if (!links) return;
+      const send=()=>perform({op:"diagnostic",event,job});
+      return navigator.locks ? navigator.locks.request("wish-review-"+invite.get("key").slice(0,16),{ifAvailable:true},lock=>lock && send()) : send();
+    });
+    tail=run.catch(()=>{});
   }
   async function api(path,options={}) {
     if(path==="config") return command({op:"config"});
@@ -116,5 +128,5 @@
     const stream=new Blob([payload]).stream().pipeThrough(new DecompressionStream("gzip"));
     return new Response(stream).json();
   }
-  window.wishReview={command,api,readSlicePack};
+  window.wishReview={command,api,readSlicePack,diagnostic};
 })();

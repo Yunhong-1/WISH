@@ -37,6 +37,16 @@
   };
   let config, job, timer, uploading = false;
   const remote=window.wishReview;
+  const reportedDiagnostics=new Map();
+  let checkedFrame=null;
+  function reportDiagnostic(event,id=job?.id) {
+    if (!remote?.diagnostic) return;
+    const key=(id || "draft")+"/"+event;
+    const now=Date.now();
+    if (now-(reportedDiagnostics.get(key) || 0)<90000) return;
+    reportedDiagnostics.set(key,now);
+    setTimeout(()=>remote.diagnostic(event,id),0);
+  }
   let previewCase, sliceTimer, slicePointer, pendingSlice, frameShown, loadingSlice=false;
   const sliceCache=new Map();
   let slicePreload, sliceReviewReady=false, scrollToSliceReview=false;
@@ -328,6 +338,21 @@
     frameShown=id+"/"+z;
     el("slice-number").textContent=(z+1)+" of "+sliceCount;
     el("phase-panels").setAttribute("aria-busy","false");
+    checkDisplayedFrame(id);
+  }
+  function checkDisplayedFrame(id) {
+    if (!remote || !sliceReviewReady || !frameShown || checkedFrame===id) return;
+    checkedFrame=id;
+    const frame=frameShown;
+    const images=[...el("phase-panels").querySelectorAll('img[data-arm^="TACE"]')];
+    Promise.all(images.map(image=>image.decode())).then(()=>{
+      if (job?.id===id && !el("review").hidden) reportDiagnostic("ct_displayed",id);
+    }).catch(()=>{
+      if (job?.id!==id) return;
+      checkedFrame=null;
+      if (frame===frameShown) reportDiagnostic("ct_display_failed",id);
+      else checkDisplayedFrame(id);
+    });
   }
   function matchesSlice({id,z}) {
     return job?.id===id && reviewable.includes(job.stage) && Number(el("slice").value)===z+1;
@@ -342,12 +367,14 @@
     sliceCache.clear();
     sliceReviewReady=false;
     scrollToSliceReview=false;
+    checkedFrame=null;
   }
   function revealSliceReview(id) {
     if (job?.id!==id || !reviewable.includes(job.stage) || sliceReviewReady) return;
     clearTimeout(slicePreload?.revealTimer);
     sliceReviewReady=true;
     render(job);
+    checkDisplayedFrame(id);
     if (scrollToSliceReview) el("review").scrollIntoView({block:"start"});
     scrollToSliceReview=false;
   }
@@ -427,6 +454,7 @@
           else if (packs) revealSliceReview(id);
         } catch(e) {
           if (matchesSlice(request)) {
+            reportDiagnostic("ct_display_failed",id);
             revealSliceReview(id);
             el("phase-panels").setAttribute("aria-busy","false");
             notice("job-feedback",e.message,true);
@@ -521,6 +549,7 @@
       try {const next=await api("jobs/"+id); if (job?.id===id) render(next);}
       catch (err) {
         if (job?.id!==id) return;
+        reportDiagnostic("status_failed",id);
         notice(job.stage==="scoring" ? "score-feedback" : "job-feedback",err.message,true);
         if (err.status!==404) schedule(id,4500);
       }
@@ -585,7 +614,15 @@
     const scoreMessage=stage==="awaiting_prognosis" || (stage==="images_ready" && job.clinical) ? job.message : "";
     notice("score-feedback",scoreMessage,Boolean(scoreMessage && stage==="images_ready"));
     el("clinical-status").hidden=Boolean(config?.prognosis);
-    resultView(job?.result);
+    try {
+      resultView(job?.result);
+    } catch(err) {
+      if (job?.result) reportDiagnostic("rmst_display_failed");
+      throw err;
+    }
+    if (showClinical && job?.result && previous?.result!==job.result) {
+      reportDiagnostic("rmst_displayed");
+    }
     updateWorkflow(showReview);
     if (stage==="complete" && previous?.stage==="scoring") el("result").scrollIntoView({block:"nearest"});
     const active=showClinical && ["awaiting_prognosis","complete","scoring"].includes(stage) ? "#clinical" : showReview ? "#review" : "#imaging";
@@ -638,7 +675,10 @@
     const settings={baseline_note:el("baseline-note").value.trim(), reference_arm:el("reference-arm").value};
     uploading=true; render(job);
     let error;
-    try {await upload(settings);} catch(e) {error=e.message;}
+    try {await upload(settings);} catch(e) {
+      if (!e.inputError && fileTransfer) reportDiagnostic("upload_failed");
+      error=e.message;
+    }
     finally {fileTransfer=null;uploading=false;render(job);if(error) notice("job-feedback",error,true);}
   });
   el("new-case").addEventListener("click",()=>{
@@ -692,6 +732,7 @@
   el("clinical-form").addEventListener("submit",async event=>{
     event.preventDefault(); el("score-submit").disabled=true; notice("score-feedback","");
     submittingClinical=true;
+    reportedDiagnostics.delete(job.id+"/rmst_displayed");
     updateWorkflow(true);
     const values=Object.fromEntries(new FormData(el("clinical-form")));
     try {
