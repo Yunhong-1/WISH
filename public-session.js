@@ -1,5 +1,6 @@
 (() => {
   const manifestURL = "https://huggingface.co/buckets/YunHong123/wish-public-entry/resolve/session.json";
+  const manifestCacheKey = "wish-registration-endpoints-v1";
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   async function fetchRegistration(url, options={}) {
     for (let attempt=0; ; attempt++) {
@@ -13,15 +14,34 @@
       await pause(500*(attempt+1));
     }
   }
-  async function register() {
-    const response = await fetchRegistration(manifestURL+"?t="+Date.now());
-    if (!response.ok) throw Error("Cannot connect to the inference service. Please refresh and try again.");
-    const manifest = await response.json();
+  function registrationEndpoints(manifest) {
     for (const name of ["request","reply"]) {
       const u = new URL(manifest[name]);
       if (u.origin!=="https://s3.hf.co" || u.pathname!=="/YunHong123/wish-transfer-test/reviews/public-registration/"+name)
         throw Error("Session registration is unavailable.");
+      const date = u.searchParams.get("X-Amz-Date")?.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+      const ttl = Number(u.searchParams.get("X-Amz-Expires"));
+      const issued = date ? Date.parse(`${date[1]}-${date[2]}-${date[3]}T${date[4]}:${date[5]}:${date[6]}Z`) : NaN;
+      if (!Number.isFinite(issued) || !Number.isInteger(ttl) || ttl <= 0 || issued + ttl*1000 <= Date.now()+120000)
+        throw Error("Session registration links have expired. Please refresh and try again.");
     }
+    return {request:manifest.request,reply:manifest.reply};
+  }
+  async function loadManifest() {
+    let manifest;
+    try {
+      const response = await fetchRegistration(manifestURL+"?t="+Date.now());
+      if (!response.ok) throw Error("Cannot connect to the inference service. Please refresh and try again.");
+      manifest = registrationEndpoints(await response.json());
+    } catch (error) {
+      try { return registrationEndpoints(JSON.parse(localStorage.getItem(manifestCacheKey))); }
+      catch { throw error; }
+    }
+    try { localStorage.setItem(manifestCacheKey,JSON.stringify(manifest)); } catch {}
+    return manifest;
+  }
+  async function register() {
+    const manifest = await loadManifest();
     const curve = {name:"ECDH",namedCurve:"P-256"};
     const keys = await crypto.subtle.generateKey(curve,false,["deriveBits"]);
     const raw = await crypto.subtle.exportKey("raw",keys.publicKey);
